@@ -1,10 +1,11 @@
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { supabase } from "@/lib/supabase";
 
 const TELEBIRR_NAME = "Fraol";
 const TELEBIRR_NUMBER = "0913357402";
 const RECEIPT_BUCKET = "wallet-deposit-receipts";
+const QUICK_DEPOSIT_AMOUNTS = [50, 100, 500, 1000];
 
 function formatETB(minorUnits) {
   return `${(Number(minorUnits || 0) / 100).toLocaleString("en-US", {
@@ -26,21 +27,6 @@ function formatDate(date) {
   });
 }
 
-function transactionTitle(transaction) {
-  if (transaction.description) return transaction.description;
-
-  const titles = {
-    DEPOSIT: "Wallet deposit",
-    TICKET_PURCHASE: "Ticket purchase",
-    REFUND: "Purchase refund",
-    WITHDRAWAL: "Wallet withdrawal",
-    PRIZE_CREDIT: "Prize received",
-    ADJUSTMENT: "Wallet adjustment",
-  };
-
-  return titles[transaction.type] || "Wallet transaction";
-}
-
 function statusLabel(status) {
   const labels = {
     COMPLETED: "Completed",
@@ -53,6 +39,7 @@ function statusLabel(status) {
     APPROVED: "Approved",
     REJECTED: "Rejected",
     EXPIRED: "Expired",
+    CANCELLED: "Cancelled",
   };
 
   return labels[status] || status || "Unknown";
@@ -78,6 +65,90 @@ function calculateWithdrawal(amount) {
   };
 }
 
+function transactionTitle(transaction) {
+  if (transaction.description) return transaction.description;
+
+  const titles = {
+    DEPOSIT: "Wallet deposit",
+    TICKET_PURCHASE: "Ticket purchase",
+    REFUND: "Purchase refund",
+    WITHDRAWAL: "Wallet withdrawal",
+    PRIZE_CREDIT: "Prize received",
+    ADJUSTMENT: "Wallet adjustment",
+  };
+
+  return titles[transaction.type] || "Wallet transaction";
+}
+
+function transactionIcon(type, direction) {
+  if (type === "TICKET_PURCHASE") return "🎟";
+  if (type === "PRIZE_CREDIT") return "🏆";
+  if (type === "REFUND") return "↩";
+  if (type === "WITHDRAWAL") {
+    return direction === "CREDIT" ? "↩" : "↗";
+  }
+  if (type === "DEPOSIT") return "＋";
+  if (type === "ADJUSTMENT") return "⇄";
+  return direction === "CREDIT" ? "＋" : "−";
+}
+
+// Accepts a transaction code or extracts one from a full Telebirr SMS.
+function extractTransactionReference(value) {
+  const text = String(value || "").trim().toUpperCase();
+
+  if (!text) return "";
+
+  const labeledMatch = text.match(
+    /(?:TRANSACTION(?:\s*(?:ID|CODE|REFERENCE|NO\.?))?|TXN(?:\s*(?:ID|CODE|NO\.?))?|REFERENCE|RECEIPT(?:\s*(?:NO\.?|NUMBER))?)\s*[:#\-]?\s*([A-Z0-9]{8,20})/i
+  );
+
+  if (labeledMatch?.[1]) return labeledMatch[1];
+
+  const candidates = text.match(/\b[A-Z0-9]{8,20}\b/g) || [];
+
+  const likelyCode = candidates.find(
+    (candidate) =>
+      /[A-Z]/.test(candidate) &&
+      /\d/.test(candidate) &&
+      !/^(TELEBIRR|TRANSFER|SUCCESSFUL|PAYMENT|RECEIVED|ACCOUNT)$/.test(
+        candidate
+      )
+  );
+
+  return likelyCode || text.replace(/\s+/g, "");
+}
+
+function requestProgress(status, type) {
+  if (type === "deposit") {
+    if (status === "APPROVED") return 3;
+    if (status === "SUBMITTED" || status === "UNDER_REVIEW") return 2;
+    if (status === "PENDING") return 1;
+    return 0;
+  }
+
+  if (status === "COMPLETED") return 3;
+  if (status === "PROCESSING") return 2;
+  if (status === "PENDING") return 1;
+  return 0;
+}
+
+function requestStatusDescription(status, type) {
+  if (status === "CANCELLED") return "This request was cancelled.";
+  if (status === "REJECTED") return "This request was rejected.";
+  if (status === "EXPIRED") return "This deposit request expired.";
+
+  if (type === "deposit") {
+    if (status === "APPROVED") return "Your wallet has been credited.";
+    if (status === "UNDER_REVIEW") return "Your payment is being checked.";
+    if (status === "SUBMITTED") return "Your payment proof is awaiting verification.";
+    return "Waiting for your Telebirr payment.";
+  }
+
+  if (status === "COMPLETED") return "Your withdrawal has been completed.";
+  if (status === "PROCESSING") return "Your withdrawal is being processed.";
+  return "Your withdrawal request is waiting for review.";
+}
+
 export default function WalletPage() {
   const [balanceMinor, setBalanceMinor] = useState(0);
   const [currency, setCurrency] = useState("ETB");
@@ -91,8 +162,7 @@ export default function WalletPage() {
   const [signedIn, setSignedIn] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
 
-  // Deposit state
-  const [showDeposit, setShowDeposit] = useState(false);
+  const [modal, setModal] = useState("");
   const [depositStep, setDepositStep] = useState("amount");
   const [depositAmount, setDepositAmount] = useState("");
   const [activeDeposit, setActiveDeposit] = useState(null);
@@ -100,24 +170,28 @@ export default function WalletPage() {
   const [receiptFile, setReceiptFile] = useState(null);
   const [depositLoading, setDepositLoading] = useState(false);
   const [depositError, setDepositError] = useState("");
-  const [depositSuccess, setDepositSuccess] = useState("");
   const [remainingSeconds, setRemainingSeconds] = useState(0);
 
-  // Withdrawal state
-  const [showWithdraw, setShowWithdraw] = useState(false);
   const [withdrawalAmount, setWithdrawalAmount] = useState("");
   const [recipientName, setRecipientName] = useState("");
   const [recipientAccount, setRecipientAccount] = useState("");
   const [withdrawalLoading, setWithdrawalLoading] = useState(false);
   const [withdrawalError, setWithdrawalError] = useState("");
-  const [withdrawalSuccess, setWithdrawalSuccess] = useState("");
   const [withdrawalResult, setWithdrawalResult] = useState(null);
+
+  const [progressPanel, setProgressPanel] = useState("");
+  const [toast, setToast] = useState("");
+  const [actionLoading, setActionLoading] = useState("");
 
   const refreshWallet = useCallback(() => {
     setReloadKey((current) => current + 1);
   }, []);
 
-  // Load wallet, transactions, deposits, and withdrawals.
+  const showToast = useCallback((message) => {
+    setToast(message);
+  }, []);
+
+  // Load wallet and request histories.
   useEffect(() => {
     let cancelled = false;
 
@@ -181,53 +255,40 @@ export default function WalletPage() {
           setTransactions([]);
         }
 
-        // Deposit history
-        const { data: requests, error: requestsError } = await supabase
+        const { data: deposits, error: depositError } = await supabase
           .from("wallet_deposit_requests")
           .select(
             "id, amount_minor, status, provider_reference, expires_at, created_at, rejection_reason"
           )
           .eq("profile_id", user.id)
           .order("created_at", { ascending: false })
-          .limit(10);
+          .limit(20);
 
         if (cancelled) return;
-        if (requestsError) throw requestsError;
+        if (depositError) throw depositError;
 
-        setDepositRequests(requests || []);
-
-        // Withdrawal history
-        const { data: withdrawals, error: withdrawalsError } =
-          await supabase
-            .from("wallet_withdrawal_requests")
-            .select(
-              "id, amount_minor, fee_minor, total_debit_minor, recipient_name, recipient_account, status, provider_reference, admin_note, created_at"
-            )
-            .eq("profile_id", user.id)
-            .order("created_at", { ascending: false })
-            .limit(10);
+        const { data: withdrawals, error: withdrawalError } = await supabase
+          .from("wallet_withdrawal_requests")
+          .select(
+            "id, amount_minor, fee_minor, total_debit_minor, recipient_name, recipient_account, status, provider_reference, admin_note, created_at"
+          )
+          .eq("profile_id", user.id)
+          .order("created_at", { ascending: false })
+          .limit(20);
 
         if (cancelled) return;
-        if (withdrawalsError) throw withdrawalsError;
+        if (withdrawalError) throw withdrawalError;
 
+        setDepositRequests(deposits || []);
         setWithdrawalRequests(withdrawals || []);
 
-        // Resume the latest unfinished deposit.
-        const resumable = (requests || []).find((request) =>
+        const resumable = (deposits || []).find((request) =>
           ["PENDING", "SUBMITTED", "UNDER_REVIEW"].includes(request.status)
         );
 
-        if (resumable) {
-          setActiveDeposit(resumable);
-          setShowDeposit(true);
-          setDepositStep(
-            resumable.status === "PENDING" ? "instructions" : "submitted"
-          );
-        }
+        setActiveDeposit(resumable || null);
       } catch (err) {
-        if (!cancelled) {
-          setError(err.message || "Something went wrong.");
-        }
+        if (!cancelled) setError(err.message || "Something went wrong.");
       } finally {
         if (!cancelled) {
           setLoading(false);
@@ -251,28 +312,26 @@ export default function WalletPage() {
     }
 
     function updateCountdown() {
-      const remaining = Math.max(
-        0,
-        Math.floor(
-          (new Date(activeDeposit.expires_at).getTime() - Date.now()) / 1000
+      setRemainingSeconds(
+        Math.max(
+          0,
+          Math.floor(
+            (new Date(activeDeposit.expires_at).getTime() - Date.now()) / 1000
+          )
         )
       );
-
-      setRemainingSeconds(remaining);
     }
 
     updateCountdown();
-
     const interval = setInterval(updateCountdown, 1000);
 
     return () => clearInterval(interval);
   }, [activeDeposit]);
 
-  // Create deposit request.
+  // Create a new deposit request.
   async function createDepositRequest(event) {
     event.preventDefault();
     setDepositError("");
-    setDepositSuccess("");
 
     const amount = Number(depositAmount);
 
@@ -286,20 +345,15 @@ export default function WalletPage() {
       return;
     }
 
-    const amountMinor = Math.round(amount * 100);
-
     setDepositLoading(true);
 
     try {
       const { data, error: rpcError } = await supabase.rpc(
         "create_wallet_deposit_request",
-        {
-          p_amount_minor: amountMinor,
-        }
+        { p_amount_minor: Math.round(amount * 100) }
       );
 
       if (rpcError) throw rpcError;
-
       if (!data?.success || !data?.request_id) {
         throw new Error("Could not create your deposit request.");
       }
@@ -314,10 +368,9 @@ export default function WalletPage() {
 
       setActiveDeposit(request);
       setDepositStep("instructions");
-      setDepositAmount("");
       setTransactionReference("");
       setReceiptFile(null);
-
+      setDepositAmount("");
       refreshWallet();
     } catch (err) {
       setDepositError(err.message || "Could not create deposit request.");
@@ -326,18 +379,41 @@ export default function WalletPage() {
     }
   }
 
-  // Submit deposit payment proof.
+  // Copy Telebirr number and show feedback.
+  async function copyTelebirrNumber() {
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(TELEBIRR_NUMBER);
+      } else {
+        const input = document.createElement("textarea");
+        input.value = TELEBIRR_NUMBER;
+        input.style.position = "fixed";
+        input.style.opacity = "0";
+        document.body.appendChild(input);
+        input.select();
+        const copied = document.execCommand("copy");
+        input.remove();
+
+        if (!copied) throw new Error("Copy was not successful.");
+      }
+
+      showToast("Telebirr number copied.");
+    } catch {
+      showToast(`Telebirr number: ${TELEBIRR_NUMBER}`);
+    }
+  }
+
+  // Submit proof in the second deposit step.
   async function submitDepositProof(event) {
     event.preventDefault();
     setDepositError("");
-    setDepositSuccess("");
 
     if (!activeDeposit) return;
 
-    const reference = transactionReference.trim();
+    const reference = extractTransactionReference(transactionReference);
 
     if (!reference && !receiptFile) {
-      setDepositError("Enter a transaction reference or upload a receipt.");
+      setDepositError("Enter your transaction code or upload a receipt.");
       return;
     }
 
@@ -361,7 +437,6 @@ export default function WalletPage() {
     }
 
     setDepositLoading(true);
-
     let uploadedPath = null;
 
     try {
@@ -393,7 +468,6 @@ export default function WalletPage() {
           });
 
         if (uploadError) throw uploadError;
-
         receiptPath = uploadedPath;
       }
 
@@ -412,23 +486,24 @@ export default function WalletPage() {
         throw new Error(data?.message || "Could not submit payment proof.");
       }
 
-      setActiveDeposit((current) => ({
-        ...current,
-        status: "SUBMITTED",
-        provider_reference: reference || null,
-      }));
+      setActiveDeposit((current) =>
+        current
+          ? {
+              ...current,
+              status: "SUBMITTED",
+              provider_reference: reference || null,
+            }
+          : current
+      );
 
-      setDepositStep("submitted");
-      setDepositSuccess("Your payment proof was submitted successfully.");
       setTransactionReference("");
       setReceiptFile(null);
-
+      setDepositStep("submitted");
+      showToast("Payment proof submitted successfully.");
       refreshWallet();
     } catch (err) {
       if (uploadedPath) {
-        await supabase.storage
-          .from(RECEIPT_BUCKET)
-          .remove([uploadedPath]);
+        await supabase.storage.from(RECEIPT_BUCKET).remove([uploadedPath]);
       }
 
       setDepositError(err.message || "Could not submit payment proof.");
@@ -437,30 +512,85 @@ export default function WalletPage() {
     }
   }
 
-  function closeDeposit() {
-    setShowDeposit(false);
+  // Open an existing deposit request from the progress panel.
+  function openExistingDeposit(request) {
+    setActiveDeposit(request);
+    setDepositStep(
+      request.status === "PENDING"
+        ? "instructions"
+        : request.status === "SUBMITTED" || request.status === "UNDER_REVIEW"
+          ? "submitted"
+          : "amount"
+    );
     setDepositError("");
-    setDepositSuccess("");
+    setModal("deposit");
+    setProgressPanel("");
   }
 
-  function startNewDeposit() {
+  function openNewDeposit() {
+    const existing = depositRequests.find((request) =>
+      ["PENDING", "SUBMITTED", "UNDER_REVIEW"].includes(request.status)
+    );
+
+    if (existing) {
+      openExistingDeposit(existing);
+      return;
+    }
+
     setActiveDeposit(null);
     setDepositStep("amount");
     setDepositAmount("");
     setTransactionReference("");
     setReceiptFile(null);
     setDepositError("");
-    setDepositSuccess("");
-    setShowWithdraw(false);
-    setShowDeposit(true);
+    setModal("deposit");
   }
 
-  // Submit withdrawal request.
+  // Cancel a deposit only while the database still considers it PENDING.
+  async function cancelDeposit(request = activeDeposit) {
+    if (!request) {
+      setModal("");
+      return;
+    }
+
+    if (request.status !== "PENDING") {
+      setModal("");
+      showToast(
+        "Payment proof has already been submitted. This request cannot be cancelled here."
+      );
+      return;
+    }
+
+    if (actionLoading) return;
+
+    setActionLoading(request.id);
+
+    try {
+      const { data, error: rpcError } = await supabase.rpc(
+        "cancel_wallet_deposit_request",
+        { p_request_id: request.id }
+      );
+
+      if (rpcError) throw rpcError;
+      if (!data?.success) {
+        throw new Error("The deposit request could not be cancelled.");
+      }
+
+      setModal("");
+      setActiveDeposit(null);
+      showToast("Deposit request cancelled.");
+      refreshWallet();
+    } catch (err) {
+      showToast(err.message || "Could not cancel deposit request.");
+    } finally {
+      setActionLoading("");
+    }
+  }
+
+  // Submit a withdrawal request.
   async function submitWithdrawal(event) {
     event.preventDefault();
-
     setWithdrawalError("");
-    setWithdrawalSuccess("");
     setWithdrawalResult(null);
 
     const amount = Number(withdrawalAmount);
@@ -510,20 +640,23 @@ export default function WalletPage() {
       );
 
       if (rpcError) throw rpcError;
-
       if (!data?.success || !data?.request_id) {
         throw new Error("Could not create your withdrawal request.");
       }
 
-      setWithdrawalResult(data);
-      setWithdrawalSuccess(
-        "Your withdrawal request was submitted successfully."
-      );
+      setWithdrawalResult({
+        ...data,
+        payout_minor: Number(data.payout_minor ?? preview.amountMinor),
+        fee_minor: Number(data.fee_minor ?? preview.feeMinor),
+        total_debit_minor: Number(
+          data.total_debit_minor ?? preview.totalMinor
+        ),
+      });
 
       setWithdrawalAmount("");
       setRecipientName("");
       setRecipientAccount("");
-
+      showToast("Withdrawal request submitted.");
       refreshWallet();
     } catch (err) {
       setWithdrawalError(
@@ -534,29 +667,75 @@ export default function WalletPage() {
     }
   }
 
-  function openWithdrawal() {
-    setShowDeposit(false);
-    setShowWithdraw(true);
-    setWithdrawalError("");
-    setWithdrawalSuccess("");
-    setWithdrawalResult(null);
+  // Cancel a pending withdrawal. The RPC returns the complete debit.
+  async function cancelWithdrawal(request) {
+    if (!request || request.status !== "PENDING" || actionLoading) return;
+
+    setActionLoading(request.id);
+
+    try {
+      const { data, error: rpcError } = await supabase.rpc(
+        "cancel_wallet_withdrawal_request",
+        { p_request_id: request.id }
+      );
+
+      if (rpcError) throw rpcError;
+      if (!data?.success) {
+        throw new Error("The withdrawal request could not be cancelled.");
+      }
+
+      setModal("");
+      showToast(
+        `Withdrawal cancelled. ${formatETB(
+          data.refunded_minor || request.total_debit_minor
+        )} returned to your wallet.`
+      );
+      refreshWallet();
+    } catch (err) {
+      showToast(err.message || "Could not cancel withdrawal.");
+    } finally {
+      setActionLoading("");
+    }
   }
 
-  function closeWithdrawal() {
-    setShowWithdraw(false);
+  function openWithdrawal() {
     setWithdrawalError("");
-    setWithdrawalSuccess("");
     setWithdrawalResult(null);
+    setWithdrawalAmount("");
+    setRecipientName("");
+    setRecipientAccount("");
+    setModal("withdraw");
   }
+
+  function closeModal() {
+    setModal("");
+    setDepositError("");
+    setWithdrawalError("");
+  }
+
+  const withdrawalPreview = calculateWithdrawal(withdrawalAmount);
+
+  const activeDepositRequests = useMemo(
+    () =>
+      depositRequests.filter((request) =>
+        ["PENDING", "SUBMITTED", "UNDER_REVIEW"].includes(request.status)
+      ),
+    [depositRequests]
+  );
+
+  const activeWithdrawalRequests = useMemo(
+    () =>
+      withdrawalRequests.filter((request) =>
+        ["PENDING", "PROCESSING"].includes(request.status)
+      ),
+    [withdrawalRequests]
+  );
 
   const pendingRequest =
     activeDeposit?.status === "PENDING" && remainingSeconds > 0;
 
-  const withdrawalPreview = calculateWithdrawal(withdrawalAmount);
-
   return (
     <div className="mini-page wallet-page">
-      {/* Page heading */}
       <div className="mini-page-heading wallet-page-heading">
         <div>
           <h1>My Wallet</h1>
@@ -566,8 +745,8 @@ export default function WalletPage() {
         <div className="mini-heading-icon wallet-heading-icon">
           <svg
             viewBox="0 0 24 24"
-            width="25"
-            height="25"
+            width="23"
+            height="23"
             fill="none"
             stroke="currentColor"
             strokeWidth="1.8"
@@ -576,16 +755,15 @@ export default function WalletPage() {
             aria-hidden="true"
           >
             <rect x="3" y="5" width="18" height="15" rx="2.5" />
-            <path d="M3 8h18" />
-            <path d="M16 14h5" />
+            <path d="M3 8h18M16 14h5" />
             <circle cx="16" cy="14" r=".7" fill="currentColor" />
             <path d="M6 5V4a2 2 0 0 1 2-2h10" />
           </svg>
         </div>
       </div>
 
-      {/* Balance card */}
-      <div className="mini-wallet-card">
+      {/* Balance */}
+      <section className="mini-wallet-card">
         <div className="mini-wallet-card-top">
           <span>YOUR MONEY</span>
           <span className="mini-wallet-symbol">{currency}</span>
@@ -599,402 +777,632 @@ export default function WalletPage() {
           <span>AYEN LOTTERY WALLET</span>
           <span>ETB</span>
         </div>
-      </div>
+      </section>
 
-      {/* Wallet actions */}
+      {/* Main actions */}
       <div className="mini-wallet-actions">
-        <button
-          type="button"
-          onClick={() => {
-            if (
-              activeDeposit &&
-              ["PENDING", "SUBMITTED", "UNDER_REVIEW"].includes(
-                activeDeposit.status
-              )
-            ) {
-              setShowWithdraw(false);
-              setShowDeposit(true);
-            } else {
-              startNewDeposit();
-            }
-          }}
-        >
-          <span>+</span>
-          Deposit
+        <button type="button" onClick={openNewDeposit}>
+          <span className="wallet-action-symbol">＋</span>
+          <span>Deposit</span>
         </button>
 
         <button type="button" onClick={openWithdrawal}>
-          <span>-</span>
-          Withdraw
+          <span className="wallet-action-symbol">↗</span>
+          <span>Withdraw</span>
         </button>
       </div>
 
-      {/* Deposit panel */}
-      {showDeposit && (
-        <div className="mini-deposit-panel">
-          <div className="mini-deposit-heading">
-            <div>
-              <span className="mini-eyebrow">TELEBIRR</span>
-              <h2>Deposit money</h2>
+      {/* Deposit modal */}
+      {modal === "deposit" && (
+        <div
+          className="wallet-modal-overlay"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) closeModal();
+          }}
+        >
+          <section
+            className="wallet-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="wallet-deposit-title"
+          >
+            <div className="wallet-modal-heading">
+              <div>
+                <span className="wallet-eyebrow">TELEBIRR DEPOSIT</span>
+                <h2 id="wallet-deposit-title">Add money</h2>
+              </div>
+
+              <button
+                type="button"
+                className="wallet-modal-close"
+                onClick={() => cancelDeposit(activeDeposit)}
+                disabled={Boolean(actionLoading)}
+                aria-label="Close or cancel deposit"
+              >
+                {actionLoading === activeDeposit?.id ? "…" : "×"}
+              </button>
             </div>
 
+            {depositError && (
+              <div className="wallet-message error">{depositError}</div>
+            )}
+
+            {depositStep === "amount" && (
+              <form onSubmit={createDepositRequest}>
+                <p className="wallet-description">
+                  Choose an amount to add to your AYEN wallet.
+                </p>
+
+                <div className="wallet-quick-amounts">
+                  {QUICK_DEPOSIT_AMOUNTS.map((amount) => (
+                    <button
+                      type="button"
+                      key={amount}
+                      className={
+                        Number(depositAmount) === amount ? "selected" : ""
+                      }
+                      onClick={() => setDepositAmount(String(amount))}
+                    >
+                      {amount.toLocaleString("en-US")}
+                    </button>
+                  ))}
+                </div>
+
+                <label className="wallet-field-label">
+                  Custom amount (ETB)
+                </label>
+
+                <input
+                  className="wallet-input"
+                  type="number"
+                  inputMode="decimal"
+                  min="50"
+                  max="10000"
+                  step="0.01"
+                  value={depositAmount}
+                  onChange={(event) => setDepositAmount(event.target.value)}
+                  placeholder="Enter amount"
+                  required
+                />
+
+                <p className="wallet-field-hint">
+                  Minimum 50 ETB · Maximum 10,000 ETB
+                </p>
+
+                <button
+                  type="submit"
+                  className="wallet-primary-button"
+                  disabled={depositLoading}
+                >
+                  {depositLoading ? "Creating request..." : "Continue"}
+                </button>
+              </form>
+            )}
+
+            {depositStep === "instructions" && activeDeposit && (
+              <div className="wallet-deposit-instructions">
+                <div className="wallet-deposit-amount">
+                  {formatETB(activeDeposit.amount_minor)}
+                </div>
+
+                <p className="wallet-description">
+                  Send exactly this amount to the Telebirr account below.
+                  Complete the transfer before the timer expires.
+                </p>
+
+                <div className="wallet-telebirr-card">
+                  <div>
+                    <span>Account name</span>
+                    <strong>{TELEBIRR_NAME}</strong>
+                  </div>
+
+                  <div>
+                    <span>Telebirr number</span>
+                    <strong>{TELEBIRR_NUMBER}</strong>
+                  </div>
+
+                  <div>
+                    <span>Amount to send</span>
+                    <strong>{formatETB(activeDeposit.amount_minor)}</strong>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  className="wallet-copy-button"
+                  onClick={copyTelebirrNumber}
+                >
+                  <span>▣</span> Copy Telebirr number
+                </button>
+
+                <div
+                  className={`wallet-countdown ${
+                    pendingRequest ? "" : "expired"
+                  }`}
+                >
+                  <span>
+                    {pendingRequest ? "TIME REMAINING" : "REQUEST EXPIRED"}
+                  </span>
+                  <strong>
+                    {pendingRequest
+                      ? formatCountdown(remainingSeconds)
+                      : "00:00"}
+                  </strong>
+                </div>
+
+                {pendingRequest ? (
+                  <div className="wallet-payment-next">
+                    <p>
+                      After completing your Telebirr transfer, continue to
+                      submit your transaction reference or receipt.
+                    </p>
+
+                    <button
+                      type="button"
+                      className="wallet-primary-button"
+                      onClick={() => {
+                        setDepositStep("proof");
+                        setDepositError("");
+                      }}
+                    >
+                      I have paid
+                    </button>
+                  </div>
+                ) : (
+                  <div className="wallet-message error">
+                    This request has expired. Close this window and create a
+                    new deposit request if you still need to make a payment.
+                  </div>
+                )}
+              </div>
+            )}
+
+            {depositStep === "proof" && activeDeposit && (
+              <form onSubmit={submitDepositProof}>
+                <div className="wallet-step-indicator">
+                  <span className="done">1. Payment instructions</span>
+                  <span className="current">2. Submit proof</span>
+                </div>
+
+                <p className="wallet-description">
+                  Paste the Telebirr transaction code or the full SMS you
+                  received. We will try to extract the transaction code
+                  automatically.
+                </p>
+
+                <label className="wallet-field-label">
+                  Telebirr transaction reference
+                </label>
+
+                <textarea
+                  className="wallet-input wallet-textarea"
+                  value={transactionReference}
+                  onChange={(event) =>
+                    setTransactionReference(event.target.value)
+                  }
+                  placeholder="Paste transaction code or full Telebirr SMS"
+                  rows={4}
+                />
+
+                <label className="wallet-field-label">
+                  Payment receipt (optional)
+                </label>
+
+                <input
+                  className="wallet-input wallet-file-input"
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp,application/pdf"
+                  onChange={(event) =>
+                    setReceiptFile(event.target.files?.[0] || null)
+                  }
+                />
+
+                {receiptFile && (
+                  <p className="wallet-file-name">{receiptFile.name}</p>
+                )}
+
+                <p className="wallet-field-hint">
+                  You can submit a transaction code alone, a receipt alone, or
+                  both. Maximum receipt size: 5 MB.
+                </p>
+
+                <button
+                  type="submit"
+                  className="wallet-primary-button"
+                  disabled={depositLoading}
+                >
+                  {depositLoading ? "Submitting proof..." : "Submit payment proof"}
+                </button>
+
+                <button
+                  type="button"
+                  className="wallet-secondary-button"
+                  onClick={() => setDepositStep("instructions")}
+                >
+                  Back to payment instructions
+                </button>
+              </form>
+            )}
+
+            {depositStep === "submitted" && activeDeposit && (
+              <div className="wallet-result-state">
+                <div className="wallet-result-icon">✓</div>
+                <h3>Proof submitted</h3>
+                <p>
+                  Your deposit of{" "}
+                  <strong>{formatETB(activeDeposit.amount_minor)}</strong> is
+                  waiting for manual verification.
+                </p>
+                <p>
+                  Your wallet will only be credited after your Telebirr
+                  transfer is approved.
+                </p>
+                <span className="wallet-status-pill submitted">
+                  {statusLabel(activeDeposit.status)}
+                </span>
+                <button
+                  type="button"
+                  className="wallet-primary-button"
+                  onClick={closeModal}
+                >
+                  Done
+                </button>
+              </div>
+            )}
+          </section>
+        </div>
+      )}
+
+      {/* Withdrawal modal */}
+      {modal === "withdraw" && (
+        <div
+          className="wallet-modal-overlay"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) closeModal();
+          }}
+        >
+          <section
+            className="wallet-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="wallet-withdraw-title"
+          >
+            <div className="wallet-modal-heading">
+              <div>
+                <span className="wallet-eyebrow">TELEBIRR WITHDRAWAL</span>
+                <h2 id="wallet-withdraw-title">Withdraw money</h2>
+              </div>
+
+              <button
+                type="button"
+                className="wallet-modal-close"
+                onClick={closeModal}
+                aria-label="Close withdrawal"
+              >
+                ×
+              </button>
+            </div>
+
+            {withdrawalError && (
+              <div className="wallet-message error">{withdrawalError}</div>
+            )}
+
+            {withdrawalResult ? (
+              <div className="wallet-result-state">
+                <div className="wallet-result-icon">✓</div>
+                <h3>Request submitted</h3>
+                <p>Your withdrawal request has been created successfully.</p>
+
+                <div className="wallet-withdraw-summary">
+                  <div>
+                    <span>Amount you receive</span>
+                    <strong>{formatETB(withdrawalResult.payout_minor)}</strong>
+                  </div>
+                  <div>
+                    <span>Withdrawal fee (1%)</span>
+                    <strong>{formatETB(withdrawalResult.fee_minor)}</strong>
+                  </div>
+                  <div className="total">
+                    <span>Total wallet deduction</span>
+                    <strong>
+                      {formatETB(withdrawalResult.total_debit_minor)}
+                    </strong>
+                  </div>
+                </div>
+
+                <span className="wallet-status-pill pending">Pending</span>
+
+                <p>
+                  Your withdrawal is waiting for manual processing. The
+                  requested amount and fee have been deducted from your
+                  available wallet balance.
+                </p>
+
+                <button
+                  type="button"
+                  className="wallet-primary-button"
+                  onClick={closeModal}
+                >
+                  Done
+                </button>
+              </div>
+            ) : (
+              <form onSubmit={submitWithdrawal}>
+                <p className="wallet-description">
+                  Enter the amount you want to receive in your Telebirr
+                  account. A 1% fee is added to your requested amount.
+                </p>
+
+                <label className="wallet-field-label">
+                  Amount to receive (ETB)
+                </label>
+
+                <input
+                  className="wallet-input"
+                  type="number"
+                  inputMode="decimal"
+                  min="50"
+                  max="10000"
+                  step="0.01"
+                  value={withdrawalAmount}
+                  onChange={(event) =>
+                    setWithdrawalAmount(event.target.value)
+                  }
+                  placeholder="Example: 500"
+                  required
+                />
+
+                <label className="wallet-field-label">
+                  Telebirr account name
+                </label>
+
+                <input
+                  className="wallet-input"
+                  type="text"
+                  value={recipientName}
+                  onChange={(event) => setRecipientName(event.target.value)}
+                  placeholder="Account holder name"
+                  maxLength={80}
+                  required
+                />
+
+                <label className="wallet-field-label">
+                  Telebirr phone number
+                </label>
+
+                <input
+                  className="wallet-input"
+                  type="tel"
+                  value={recipientAccount}
+                  onChange={(event) =>
+                    setRecipientAccount(event.target.value)
+                  }
+                  placeholder="09XXXXXXXX"
+                  required
+                />
+
+                <div className="wallet-withdraw-summary">
+                  <div>
+                    <span>Amount you receive</span>
+                    <strong>{formatETB(withdrawalPreview.amountMinor)}</strong>
+                  </div>
+                  <div>
+                    <span>Withdrawal fee (1%)</span>
+                    <strong>{formatETB(withdrawalPreview.feeMinor)}</strong>
+                  </div>
+                  <div className="total">
+                    <span>Total wallet deduction</span>
+                    <strong>{formatETB(withdrawalPreview.totalMinor)}</strong>
+                  </div>
+                </div>
+
+                <p className="wallet-field-hint">
+                  Minimum 50 ETB · Maximum 10,000 ETB · Fee is added on top.
+                </p>
+
+                <button
+                  type="submit"
+                  className="wallet-primary-button"
+                  disabled={withdrawalLoading}
+                >
+                  {withdrawalLoading
+                    ? "Submitting request..."
+                    : "Request withdrawal"}
+                </button>
+              </form>
+            )}
+          </section>
+        </div>
+      )}
+
+      {/* Floating request progress buttons */}
+      {!loading && signedIn && (
+        <div className="wallet-floating-actions">
+          <button
+            type="button"
+            className={`wallet-floating-button deposit ${
+              progressPanel === "deposit" ? "active" : ""
+            }`}
+            onClick={() =>
+              setProgressPanel((current) =>
+                current === "deposit" ? "" : "deposit"
+              )
+            }
+          >
+            <span className="wallet-floating-icon">＋</span>
+            <span>Deposits</span>
+            {activeDepositRequests.length > 0 && (
+              <b>{activeDepositRequests.length}</b>
+            )}
+          </button>
+
+          <button
+            type="button"
+            className={`wallet-floating-button withdrawal ${
+              progressPanel === "withdrawal" ? "active" : ""
+            }`}
+            onClick={() =>
+              setProgressPanel((current) =>
+                current === "withdrawal" ? "" : "withdrawal"
+              )
+            }
+          >
+            <span className="wallet-floating-icon">↗</span>
+            <span>Withdrawals</span>
+            {activeWithdrawalRequests.length > 0 && (
+              <b>{activeWithdrawalRequests.length}</b>
+            )}
+          </button>
+        </div>
+      )}
+
+      {progressPanel && (
+        <div className="wallet-progress-panel">
+          <div className="wallet-progress-heading">
+            <div>
+              <span className="wallet-eyebrow">YOUR ACTIVITY</span>
+              <h3>
+                {progressPanel === "deposit"
+                  ? "Deposit requests"
+                  : "Withdrawal requests"}
+              </h3>
+            </div>
             <button
               type="button"
-              className="mini-deposit-close"
-              onClick={closeDeposit}
-              aria-label="Close deposit"
+              onClick={() => setProgressPanel("")}
+              aria-label="Close progress panel"
             >
               ×
             </button>
           </div>
 
-          {depositError && (
-            <div className="mini-deposit-message error">
-              {depositError}
-            </div>
-          )}
+          {progressPanel === "deposit" ? (
+            depositRequests.length ? (
+              depositRequests.map((request) => {
+                const progress = requestProgress(request.status, "deposit");
+                const canCancel = request.status === "PENDING";
 
-          {depositSuccess && (
-            <div className="mini-deposit-message success">
-              {depositSuccess}
-            </div>
-          )}
+                return (
+                  <article className="wallet-progress-card" key={request.id}>
+                    <div className="wallet-progress-card-top">
+                      <strong>{formatETB(request.amount_minor)}</strong>
+                      <span
+                        className={`wallet-status-pill ${String(
+                          request.status
+                        ).toLowerCase()}`}
+                      >
+                        {statusLabel(request.status)}
+                      </span>
+                    </div>
 
-          {depositStep === "amount" && (
-            <form onSubmit={createDepositRequest}>
-              <p className="mini-deposit-description">
-                Choose how much money you want to add to your AYEN wallet.
-              </p>
+                    <div className="wallet-progress-track">
+                      <span style={{ width: `${(progress / 3) * 100}%` }} />
+                    </div>
 
-              <label className="mini-deposit-label">
-                Deposit amount (ETB)
-              </label>
+                    <p>{requestStatusDescription(request.status, "deposit")}</p>
+                    <small>{formatDate(request.created_at)}</small>
 
-              <input
-                type="number"
-                min="50"
-                max="10000"
-                step="0.01"
-                value={depositAmount}
-                onChange={(event) => setDepositAmount(event.target.value)}
-                placeholder="Example: 500"
-                required
-              />
+                    {request.rejection_reason && (
+                      <p className="wallet-request-note">
+                        Reason: {request.rejection_reason}
+                      </p>
+                    )}
 
-              <div className="mini-deposit-limits">
-                Minimum: 50 ETB · Maximum: 10,000 ETB
+                    <div className="wallet-progress-actions">
+                      {["PENDING", "SUBMITTED", "UNDER_REVIEW"].includes(
+                        request.status
+                      ) && (
+                        <button
+                          type="button"
+                          onClick={() => openExistingDeposit(request)}
+                        >
+                          View request
+                        </button>
+                      )}
+
+                      {canCancel && (
+                        <button
+                          type="button"
+                          className="danger"
+                          disabled={actionLoading === request.id}
+                          onClick={() => cancelDeposit(request)}
+                        >
+                          {actionLoading === request.id
+                            ? "Cancelling..."
+                            : "Cancel"}
+                        </button>
+                      )}
+                    </div>
+                  </article>
+                );
+              })
+            ) : (
+              <div className="wallet-progress-empty">
+                <span>＋</span>
+                <p>No deposit requests yet.</p>
               </div>
+            )
+          ) : withdrawalRequests.length ? (
+            withdrawalRequests.map((request) => {
+              const progress = requestProgress(request.status, "withdrawal");
+              const canCancel = request.status === "PENDING";
 
-              <button
-                type="submit"
-                className="mini-deposit-primary"
-                disabled={depositLoading}
-              >
-                {depositLoading ? "Creating request..." : "Continue"}
-              </button>
-            </form>
-          )}
+              return (
+                <article className="wallet-progress-card" key={request.id}>
+                  <div className="wallet-progress-card-top">
+                    <strong>{formatETB(request.amount_minor)}</strong>
+                    <span
+                      className={`wallet-status-pill ${String(
+                        request.status
+                      ).toLowerCase()}`}
+                    >
+                      {statusLabel(request.status)}
+                    </span>
+                  </div>
 
-          {depositStep === "instructions" && activeDeposit && (
-            <div>
-              <div className="mini-deposit-amount">
-                {formatETB(activeDeposit.amount_minor)}
-              </div>
+                  <div className="wallet-progress-track">
+                    <span style={{ width: `${(progress / 3) * 100}%` }} />
+                  </div>
 
-              <p className="mini-deposit-description">
-                Send exactly this amount using Telebirr to the account below.
-              </p>
-
-              <div className="mini-telebirr-details">
-                <div>
-                  <span>Account name</span>
-                  <strong>{TELEBIRR_NAME}</strong>
-                </div>
-
-                <div>
-                  <span>Telebirr number</span>
-                  <strong>{TELEBIRR_NUMBER}</strong>
-                </div>
-
-                <div>
-                  <span>Amount to send</span>
-                  <strong>{formatETB(activeDeposit.amount_minor)}</strong>
-                </div>
-              </div>
-
-              <button
-                type="button"
-                className="mini-deposit-copy"
-                onClick={() => {
-                  navigator.clipboard?.writeText(TELEBIRR_NUMBER);
-                }}
-              >
-                Copy Telebirr number
-              </button>
-
-              <div
-                className={`mini-deposit-countdown ${
-                  pendingRequest ? "" : "expired"
-                }`}
-              >
-                <span>
-                  {pendingRequest ? "TIME REMAINING" : "REQUEST EXPIRED"}
-                </span>
-                <strong>
-                  {pendingRequest
-                    ? formatCountdown(remainingSeconds)
-                    : "00:00"}
-                </strong>
-              </div>
-
-              {pendingRequest ? (
-                <form onSubmit={submitDepositProof}>
-                  <p className="mini-deposit-description">
-                    After making the transfer, submit your transaction
-                    reference or upload your payment receipt.
+                  <p>
+                    {requestStatusDescription(request.status, "withdrawal")}
                   </p>
+                  <small>{formatDate(request.created_at)}</small>
+                  <small>To: {request.recipient_account}</small>
 
-                  <label className="mini-deposit-label">
-                    Telebirr transaction reference
-                  </label>
-
-                  <input
-                    type="text"
-                    value={transactionReference}
-                    onChange={(event) =>
-                      setTransactionReference(event.target.value)
-                    }
-                    placeholder="Enter transaction reference"
-                  />
-
-                  <label className="mini-deposit-label">
-                    Payment receipt (optional)
-                  </label>
-
-                  <input
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp,application/pdf"
-                    onChange={(event) =>
-                      setReceiptFile(event.target.files?.[0] || null)
-                    }
-                  />
-
-                  {receiptFile && (
-                    <p className="mini-deposit-file-name">
-                      Selected: {receiptFile.name}
+                  {request.admin_note && (
+                    <p className="wallet-request-note">
+                      Note: {request.admin_note}
                     </p>
                   )}
 
-                  <button
-                    type="submit"
-                    className="mini-deposit-primary"
-                    disabled={depositLoading}
-                  >
-                    {depositLoading ? "Submitting proof..." : "I have paid"}
-                  </button>
-                </form>
-              ) : (
-                <div className="mini-deposit-message error">
-                  This request has expired. Create a new deposit request
-                  if you still want to make a payment.
-
-                  <button
-                    type="button"
-                    className="mini-deposit-primary"
-                    onClick={startNewDeposit}
-                  >
-                    Create new request
-                  </button>
-                </div>
-              )}
-            </div>
-          )}
-
-          {depositStep === "submitted" && activeDeposit && (
-            <div className="mini-deposit-submitted">
-              <div className="mini-deposit-check">✓</div>
-              <h3>Proof submitted</h3>
-
-              <p>
-                Your deposit request for{" "}
-                <strong>{formatETB(activeDeposit.amount_minor)}</strong>{" "}
-                has been submitted.
-              </p>
-
-              <p>
-                We will verify your Telebirr transfer manually. Your wallet
-                will only be credited after approval.
-              </p>
-
-              <div className="mini-deposit-status">
-                Status: {statusLabel(activeDeposit.status)}
-              </div>
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* Withdrawal panel */}
-      {showWithdraw && (
-        <div className="mini-withdraw-panel">
-          <div className="mini-deposit-heading">
-            <div>
-              <span className="mini-eyebrow">TELEBIRR</span>
-              <h2>Withdraw money</h2>
-            </div>
-
-            <button
-              type="button"
-              className="mini-deposit-close"
-              onClick={closeWithdrawal}
-              aria-label="Close withdrawal"
-            >
-              ×
-            </button>
-          </div>
-
-          {withdrawalError && (
-            <div className="mini-deposit-message error">
-              {withdrawalError}
-            </div>
-          )}
-
-          {withdrawalResult ? (
-            <div className="mini-deposit-submitted">
-              <div className="mini-deposit-check">✓</div>
-              <h3>Request submitted</h3>
-
-              <p>{withdrawalSuccess}</p>
-
-              <div className="mini-withdraw-summary">
-                <div>
-                  <span>Amount you receive</span>
-                  <strong>
-                    {formatETB(withdrawalResult.payout_minor)}
-                  </strong>
-                </div>
-
-                <div>
-                  <span>Withdrawal fee (1%)</span>
-                  <strong>{formatETB(withdrawalResult.fee_minor)}</strong>
-                </div>
-
-                <div>
-                  <span>Total deducted</span>
-                  <strong>
-                    {formatETB(withdrawalResult.total_debit_minor)}
-                  </strong>
-                </div>
-              </div>
-
-              <div className="mini-deposit-status">
-                Status: {statusLabel(withdrawalResult.status)}
-              </div>
-
-              <p>
-                Your request is waiting for manual processing. Your wallet
-                has already reserved the requested amount and fee.
-              </p>
-
-              <button
-                type="button"
-                className="mini-deposit-primary"
-                onClick={closeWithdrawal}
-              >
-                Done
-              </button>
-            </div>
+                  {canCancel && (
+                    <div className="wallet-progress-actions">
+                      <button
+                        type="button"
+                        className="danger"
+                        disabled={actionLoading === request.id}
+                        onClick={() => cancelWithdrawal(request)}
+                      >
+                        {actionLoading === request.id
+                          ? "Cancelling..."
+                          : "Cancel and refund"}
+                      </button>
+                    </div>
+                  )}
+                </article>
+              );
+            })
           ) : (
-            <form onSubmit={submitWithdrawal}>
-              <p className="mini-deposit-description">
-                Enter the amount you want to receive in your Telebirr account.
-                A 1% withdrawal fee will be added.
-              </p>
-
-              <label className="mini-deposit-label">
-                Withdrawal amount (ETB)
-              </label>
-
-              <input
-                type="number"
-                min="50"
-                max="10000"
-                step="0.01"
-                value={withdrawalAmount}
-                onChange={(event) =>
-                  setWithdrawalAmount(event.target.value)
-                }
-                placeholder="Example: 500"
-                required
-              />
-
-              <label className="mini-deposit-label">
-                Telebirr account name
-              </label>
-
-              <input
-                type="text"
-                value={recipientName}
-                onChange={(event) => setRecipientName(event.target.value)}
-                placeholder="Account holder name"
-                maxLength={80}
-                required
-              />
-
-              <label className="mini-deposit-label">
-                Telebirr phone number
-              </label>
-
-              <input
-                type="tel"
-                value={recipientAccount}
-                onChange={(event) =>
-                  setRecipientAccount(event.target.value)
-                }
-                placeholder="09XXXXXXXX"
-                required
-              />
-
-              <div className="mini-withdraw-summary">
-                <div>
-                  <span>Amount you receive</span>
-                  <strong>
-                    {formatETB(withdrawalPreview.amountMinor)}
-                  </strong>
-                </div>
-
-                <div>
-                  <span>Withdrawal fee (1%)</span>
-                  <strong>{formatETB(withdrawalPreview.feeMinor)}</strong>
-                </div>
-
-                <div>
-                  <span>Total wallet deduction</span>
-                  <strong>
-                    {formatETB(withdrawalPreview.totalMinor)}
-                  </strong>
-                </div>
-              </div>
-
-              <p className="mini-deposit-limits">
-                Minimum: 50 ETB · Maximum: 10,000 ETB
-              </p>
-
-              <button
-                type="submit"
-                className="mini-deposit-primary"
-                disabled={withdrawalLoading}
-              >
-                {withdrawalLoading
-                  ? "Submitting request..."
-                  : "Request withdrawal"}
-              </button>
-            </form>
+            <div className="wallet-progress-empty">
+              <span>↗</span>
+              <p>No withdrawal requests yet.</p>
+            </div>
           )}
         </div>
       )}
 
-      {/* Recent transactions heading */}
+      {/* Recent transactions */}
       <div className="mini-section-heading mini-wallet-history-heading">
         <div>
           <h2>Recent transactions</h2>
@@ -1035,151 +1443,72 @@ export default function WalletPage() {
       )}
 
       {!loading && signedIn && !error && (
-        <>
-          {/* Deposit history */}
-          {depositRequests.length > 0 && (
-            <div className="mini-deposit-history">
-              <h3>Deposit requests</h3>
+        <div className="wallet-transactions-list">
+          {transactions.length ? (
+            transactions.map((transaction) => {
+              const isCredit = transaction.direction === "CREDIT";
 
-              {depositRequests.map((request) => (
-                <div className="mini-deposit-history-item" key={request.id}>
-                  <div>
-                    <strong>{formatETB(request.amount_minor)}</strong>
-                    <span>{formatDate(request.created_at)}</span>
-
-                    {request.provider_reference && (
-                      <span>
-                        Reference: {request.provider_reference}
-                      </span>
-                    )}
-
-                    {request.rejection_reason && (
-                      <span className="mini-deposit-rejection">
-                        Reason: {request.rejection_reason}
-                      </span>
-                    )}
+              return (
+                <article className="wallet-transaction-row" key={transaction.id}>
+                  <div
+                    className={`wallet-transaction-icon ${
+                      isCredit ? "credit" : "debit"
+                    }`}
+                  >
+                    {transactionIcon(transaction.type, transaction.direction)}
                   </div>
 
-                  <span
-                    className={`mini-deposit-status-badge ${String(
-                      request.status
-                    ).toLowerCase()}`}
-                  >
-                    {statusLabel(request.status)}
-                  </span>
-                </div>
-              ))}
-            </div>
-          )}
-
-          {/* Withdrawal history */}
-          {withdrawalRequests.length > 0 && (
-            <div className="mini-deposit-history mini-withdraw-history">
-              <h3>Withdrawal requests</h3>
-
-              {withdrawalRequests.map((request) => (
-                <div className="mini-deposit-history-item" key={request.id}>
-                  <div>
-                    <strong>{formatETB(request.amount_minor)}</strong>
-
-                    <span>
-                      To: {request.recipient_account}
-                    </span>
-
-                    <span>
-                      Fee: {formatETB(request.fee_minor)}
-                    </span>
-
-                    <span>
-                      Total deducted:{" "}
-                      {formatETB(request.total_debit_minor)}
-                    </span>
-
-                    <span>{formatDate(request.created_at)}</span>
-
-                    {request.admin_note && (
-                      <span className="mini-deposit-rejection">
-                        Note: {request.admin_note}
-                      </span>
-                    )}
-
-                    {request.provider_reference && (
-                      <span>
-                        Transfer reference: {request.provider_reference}
-                      </span>
-                    )}
-                  </div>
-
-                  <span
-                    className={`mini-deposit-status-badge ${String(
-                      request.status
-                    ).toLowerCase()}`}
-                  >
-                    {statusLabel(request.status)}
-                  </span>
-                </div>
-              ))}
-            </div>
-          )}
-
-          {/* Wallet transactions */}
-          <div className="mini-transaction-list">
-            {transactions.length > 0 ? (
-              transactions.map((transaction) => {
-                const isCredit = transaction.direction === "CREDIT";
-
-                return (
-                  <div className="mini-transaction" key={transaction.id}>
-                    <div
-                      className={`mini-transaction-icon ${
-                        isCredit ? "credit" : "debit"
-                      }`}
+                  <div className="wallet-transaction-details">
+                    <strong>{transactionTitle(transaction)}</strong>
+                    <span>{formatDate(transaction.created_at)}</span>
+                    <span
+                      className={`wallet-transaction-status ${String(
+                        transaction.status
+                      ).toLowerCase()}`}
                     >
-                      {isCredit ? "+" : "-"}
-                    </div>
-
-                    <div className="mini-transaction-info">
-                      <strong>{transactionTitle(transaction)}</strong>
-                      <span>{formatDate(transaction.created_at)}</span>
-
-                      <span
-                        className={`mini-transaction-status ${String(
-                          transaction.status
-                        ).toLowerCase()}`}
-                      >
-                        {statusLabel(transaction.status)}
-                      </span>
-                    </div>
-
-                    <div className="mini-transaction-amount">
-                      <strong className={isCredit ? "credit" : "debit"}>
-                        {isCredit ? "+" : "-"}
-                        {formatETB(transaction.amount_minor)}
-                      </strong>
-
-                      {transaction.balance_after_minor !== null &&
-                        transaction.balance_after_minor !== undefined && (
-                          <span>
-                            Balance:{" "}
-                            {formatETB(transaction.balance_after_minor)}
-                          </span>
-                        )}
-                    </div>
+                      {statusLabel(transaction.status)}
+                    </span>
                   </div>
-                );
-              })
-            ) : (
-              <div className="mini-empty-state">
-                <span>Wallet</span>
-                <h3>No transactions yet</h3>
-                <p>
-                  Your deposits, purchases, refunds, and prizes will appear
-                  here.
-                </p>
-              </div>
-            )}
-          </div>
-        </>
+
+                  <div className="wallet-transaction-value">
+                    <strong className={isCredit ? "credit" : "debit"}>
+                      {isCredit ? "+" : "−"}
+                      {formatETB(transaction.amount_minor)}
+                    </strong>
+                    {transaction.balance_after_minor !== null &&
+                      transaction.balance_after_minor !== undefined && (
+                        <span>
+                          Balance {formatETB(transaction.balance_after_minor)}
+                        </span>
+                      )}
+                  </div>
+                </article>
+              );
+            })
+          ) : (
+            <div className="wallet-transactions-empty">
+              <span>◈</span>
+              <h3>No transactions yet</h3>
+              <p>
+                Your deposits, purchases, refunds, and prizes will appear here.
+              </p>
+            </div>
+          )}
+        </div>
+      )}
+
+      {toast && (
+        <div className="wallet-toast" role="status">
+          <span>✓</span>
+          {toast}
+          <button
+            type="button"
+            onClick={() => setToast("")}
+            aria-label="Dismiss notification"
+          >
+            ×
+          </button>
+        </div>
       )}
     </div>
   );
