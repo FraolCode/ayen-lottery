@@ -224,10 +224,32 @@ export default function ProfilePage() {
           </div>
 
           {success && (
-            <div className="mini-empty-state">
-              <p>✅ {success}</p>
-            </div>
-          )}
+  <div
+    className="profile-success-overlay"
+    onClick={() => setSuccess("")}
+  >
+    <div
+      className="profile-success-modal"
+      onClick={(event) => event.stopPropagation()}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="profile-success-title"
+    >
+      <div className="profile-success-icon">✓</div>
+
+      <h3 id="profile-success-title">Profile Updated!</h3>
+
+      <p>{success}</p>
+
+      <button
+        type="button"
+        onClick={() => setSuccess("")}
+      >
+        Done
+      </button>
+    </div>
+  </div>
+)}
 
           {error && (
             <div className="mini-empty-state">
@@ -241,25 +263,27 @@ export default function ProfilePage() {
 
               {!editing && (
                 <button
-                  type="button"
-                  onClick={() => {
-                    setSuccess("");
-                    setError("");
-                    setEditing(true);
-                  }}
-                >
-                  Edit
-                </button>
+  type="button"
+  className="profile-edit-btn"
+  onClick={() => {
+    setSuccess("");
+    setError("");
+    setEditing(true);
+  }}
+>
+  Edit
+</button>
               )}
             </div>
 
             {editing ? (
-              <form onSubmit={saveProfile}>
+              <form className="profile-edit-form" onSubmit={saveProfile}>
                 <div className="mini-profile-item">
                   <span>👤</span>
                   <div className="w-100">
                     <label htmlFor="first_name">First name</label>
                     <input
+                    className="profile-form-input"
                       id="first_name"
                       name="first_name"
                       type="text"
@@ -276,6 +300,7 @@ export default function ProfilePage() {
                   <div className="w-100">
                     <label htmlFor="last_name">Last name</label>
                     <input
+                    className="profile-form-input"
                       id="last_name"
                       name="last_name"
                       type="text"
@@ -292,6 +317,7 @@ export default function ProfilePage() {
                   <div className="w-100">
                     <label htmlFor="phone">Phone number</label>
                     <input
+                    className="profile-form-input"
                       id="phone"
                       name="phone"
                       type="tel"
@@ -306,6 +332,7 @@ export default function ProfilePage() {
 
                 <div className="d-flex gap-2 mt-3">
                   <button
+                  className="profile-save-btn"
                     type="submit"
                     disabled={saving}
                   >
@@ -313,6 +340,7 @@ export default function ProfilePage() {
                   </button>
 
                   <button
+                  className="profile-cancel-btn"
                     type="button"
                     onClick={cancelEditing}
                     disabled={saving}
