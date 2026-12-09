@@ -10,6 +10,8 @@ import ContestDetailsPage from "@/pages/miniapp/ContestDetailsPage";
 import MyTicketsPage from "@/pages/miniapp/MyTicketsPage";
 import WalletPage from "@/pages/miniapp/WalletPage";
 import ProfilePage from "@/pages/miniapp/ProfilePage";
+import ResultsPage from "@/pages/miniapp/ResultsPage";
+import NotificationsPage from "@/pages/miniapp/NotificationsPage";
 
 import "@/styles/miniapp.scss";
 
@@ -22,8 +24,10 @@ export default function App() {
           <Route path="/contests" element={<ContestsPage />} />
           <Route path="/contest/:contestId" element={<ContestDetailsPage />} />
           <Route path="/tickets" element={<MyTicketsPage />} />
+          <Route path="/results" element={<ResultsPage />} />
           <Route path="/wallet" element={<WalletPage />} />
           <Route path="/profile" element={<ProfilePage />} />
+          <Route path="/notifications" element={<NotificationsPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>
       </Routes>
