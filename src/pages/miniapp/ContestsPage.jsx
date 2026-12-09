@@ -7,6 +7,7 @@ const filters = [
   { label: "All", value: "all" },
   { label: "Open", value: "open" },
   { label: "Upcoming", value: "upcoming" },
+  { label: "Closed", value: "closed" },
   { label: "Completed", value: "completed" },
 ];
 
@@ -26,17 +27,25 @@ function formatDate(date) {
 }
 
 function mapStatus(status) {
-  if (status === "OPEN") return "open";
-  if (status === "SCHEDULED") return "upcoming";
-  if (status === "CLOSED") return "upcoming";
-  return "completed";
+  const statuses = {
+    OPEN: "open",
+    SCHEDULED: "upcoming",
+    CLOSED: "closed",
+    COMPLETED: "completed",
+  };
+
+  return statuses[status] || "completed";
 }
 
 function statusLabel(status) {
-  if (status === "OPEN") return "● Open";
-  if (status === "SCHEDULED") return "◷ Upcoming";
-  if (status === "CLOSED") return "● Closed";
-  return "✓ Completed";
+  const labels = {
+    OPEN: "● Open",
+    SCHEDULED: "◷ Upcoming",
+    CLOSED: "● Closed",
+    COMPLETED: "✓ Completed",
+  };
+
+  return labels[status] || status;
 }
 
 export default function ContestsPage() {
@@ -46,6 +55,7 @@ export default function ContestsPage() {
   const [contests, setContests] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -70,15 +80,25 @@ export default function ContestsPage() {
 
       const contestsWithCounts = await Promise.all(
         (data || []).map(async (contest) => {
-          const { count, error: countError } = await supabase
-            .from("contest_numbers")
-            .select("id", { count: "exact", head: true })
-            .eq("contest_id", contest.id)
-            .eq("status", "SOLD");
+          const [soldResult, availableResult] = await Promise.all([
+            supabase
+              .from("contest_numbers")
+              .select("id", { count: "exact", head: true })
+              .eq("contest_id", contest.id)
+              .eq("status", "SOLD"),
+
+            supabase
+              .from("contest_numbers")
+              .select("id", { count: "exact", head: true })
+              .eq("contest_id", contest.id)
+              .eq("status", "AVAILABLE"),
+          ]);
+
+          const countError = soldResult.error || availableResult.error;
 
           if (countError) {
             console.error(
-              `Could not load sold numbers for ${contest.title}:`,
+              `Could not load number counts for ${contest.title}:`,
               countError.message
             );
           }
@@ -104,9 +124,10 @@ export default function ContestsPage() {
             status: mapStatus(contest.status),
             originalStatus: contest.status,
             prize: Number(grandPrize?.prize_amount_minor || 0) / 100,
-            ticketPrice: Number(contest.ticket_price_minor) / 100,
+            ticketPrice: Number(contest.ticket_price_minor || 0) / 100,
             drawDate: formatDate(contest.draw_at),
-            sold: countError ? 0 : count || 0,
+            sold: countError ? null : soldResult.count || 0,
+            available: countError ? null : availableResult.count || 0,
             total:
               Number(contest.number_end) -
               Number(contest.number_start) +
@@ -126,20 +147,26 @@ export default function ContestsPage() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [reloadKey]);
 
   const filteredContests = useMemo(() => {
+    const searchTerm = search.trim().toLowerCase();
+
     return contests.filter((contest) => {
       const matchesFilter =
         activeFilter === "all" || contest.status === activeFilter;
 
-      const matchesSearch = contest.title
-        .toLowerCase()
-        .includes(search.toLowerCase().trim());
+      const matchesSearch =
+        contest.title.toLowerCase().includes(searchTerm) ||
+        contest.description.toLowerCase().includes(searchTerm);
 
       return matchesFilter && matchesSearch;
     });
   }, [contests, activeFilter, search]);
+
+  function refreshContests() {
+    setReloadKey((current) => current + 1);
+  }
 
   return (
     <div className="contests-page">
@@ -151,7 +178,6 @@ export default function ContestsPage() {
         </p>
       </section>
 
-      {/* Search */}
       <div className="contest-search">
         <span>⌕</span>
         <input
@@ -163,7 +189,6 @@ export default function ContestsPage() {
         />
       </div>
 
-      {/* Filters */}
       <div className="contest-filters" aria-label="Filter contests">
         {filters.map((filter) => (
           <button
@@ -181,14 +206,26 @@ export default function ContestsPage() {
         ))}
       </div>
 
-      {/* Results */}
       <div className="contests-results-heading">
         <h2>
           {activeFilter === "all"
             ? "All contests"
             : `${filters.find((item) => item.value === activeFilter)?.label} contests`}
         </h2>
-        <span>{filteredContests.length} found</span>
+
+        <div className="d-flex align-items-center gap-2">
+          <span>{filteredContests.length} found</span>
+          <button
+  type="button"
+  className="contest-refresh-btn"
+  onClick={refreshContests}
+  disabled={loading}
+  aria-label="Refresh contests"
+  title="Refresh contests"
+>
+  <span className={loading ? "refresh-spinning" : ""}>↻</span>
+</button>
+        </div>
       </div>
 
       {loading && (
@@ -202,7 +239,7 @@ export default function ContestsPage() {
           <button
             type="button"
             className="text-link"
-            onClick={() => window.location.reload()}
+            onClick={refreshContests}
           >
             Try again
           </button>
@@ -213,7 +250,7 @@ export default function ContestsPage() {
         <div className="contest-list">
           {filteredContests.map((contest) => {
             const percentage =
-              contest.total > 0
+              contest.sold !== null && contest.total > 0
                 ? Math.min(
                     100,
                     Math.round((contest.sold / contest.total) * 100)
@@ -232,6 +269,10 @@ export default function ContestsPage() {
 
                 <h3>{contest.title}</h3>
 
+                {contest.description && (
+                  <p className="muted">{contest.description}</p>
+                )}
+
                 <p className="prize-label">GRAND PRIZE</p>
                 <p className="prize-value">
                   {formatETB(contest.prize)}
@@ -247,10 +288,18 @@ export default function ContestsPage() {
                     <div className="contest-meta sales-meta">
                       <span>Numbers sold</span>
                       <span>
-                        {contest.sold.toLocaleString()} /{" "}
-                        {contest.total.toLocaleString()}
+                        {contest.sold === null
+                          ? "Unavailable"
+                          : `${contest.sold.toLocaleString()} / ${contest.total.toLocaleString()}`}
                       </span>
                     </div>
+
+                    {contest.available !== null && (
+                      <div className="contest-meta">
+                        <span>Available numbers</span>
+                        <span>{contest.available.toLocaleString()}</span>
+                      </div>
+                    )}
 
                     <div className="progress-track">
                       <span style={{ width: `${percentage}%` }} />

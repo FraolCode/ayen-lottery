@@ -1,14 +1,23 @@
 
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
 
 export default function ProfilePage() {
   const [profile, setProfile] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [editing, setEditing] = useState(false);
   const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
   const [signedIn, setSignedIn] = useState(false);
 
-  const loadProfile = useCallback(async () => {
+  const [form, setForm] = useState({
+    first_name: "",
+    last_name: "",
+    phone: "",
+  });
+
+  async function loadProfile() {
     setLoading(true);
     setError("");
 
@@ -43,24 +52,97 @@ export default function ProfilePage() {
       }
 
       setProfile(data);
+
+      setForm({
+        first_name: data.first_name || "",
+        last_name: data.last_name || "",
+        phone: data.phone || "",
+      });
     } catch (err) {
       setError(err.message || "Could not load your profile.");
     } finally {
       setLoading(false);
     }
-  }, []);
+  }
 
   useEffect(() => {
     loadProfile();
+  }, []);
 
-    const {
-      data: { subscription },
-    } = supabase.auth.onAuthStateChange(() => {
-      loadProfile();
+  function handleChange(event) {
+    const { name, value } = event.target;
+
+    setForm((previous) => ({
+      ...previous,
+      [name]: value,
+    }));
+  }
+
+  function cancelEditing() {
+    setForm({
+      first_name: profile?.first_name || "",
+      last_name: profile?.last_name || "",
+      phone: profile?.phone || "",
     });
 
-    return () => subscription.unsubscribe();
-  }, [loadProfile]);
+    setEditing(false);
+    setError("");
+    setSuccess("");
+  }
+
+  async function saveProfile(event) {
+    event.preventDefault();
+
+    if (saving || !profile) return;
+
+    setSaving(true);
+    setError("");
+    setSuccess("");
+
+    try {
+      const {
+        data: { user },
+        error: authError,
+      } = await supabase.auth.getUser();
+
+      if (authError) throw authError;
+      if (!user || user.id !== profile.id) {
+        throw new Error("Your session has expired. Please reopen AYEN.");
+      }
+
+      const updates = {
+        first_name: form.first_name.trim() || null,
+        last_name: form.last_name.trim() || null,
+        phone: form.phone.trim() || null,
+      };
+
+      const { data, error: updateError } = await supabase
+        .from("profiles")
+        .update(updates)
+        .eq("id", user.id)
+        .select(
+          "id, telegram_id, telegram_username, first_name, last_name, photo_url, phone, status, created_at"
+        )
+        .single();
+
+      if (updateError) throw updateError;
+
+      setProfile(data);
+
+      setForm({
+        first_name: data.first_name || "",
+        last_name: data.last_name || "",
+        phone: data.phone || "",
+      });
+
+      setEditing(false);
+      setSuccess("Your profile has been updated successfully.");
+    } catch (err) {
+      setError(err.message || "Could not save your profile.");
+    } finally {
+      setSaving(false);
+    }
+  }
 
   const fullName = profile
     ? [profile.first_name, profile.last_name].filter(Boolean).join(" ")
@@ -93,7 +175,7 @@ export default function ProfilePage() {
 
       {loading && <p className="muted">Loading your profile...</p>}
 
-      {!loading && error && (
+      {!loading && error && !profile && (
         <div className="mini-empty-state">
           <span>⚠️</span>
           <h3>Could not load profile</h3>
@@ -104,32 +186,20 @@ export default function ProfilePage() {
         </div>
       )}
 
-      {!loading && !error && !signedIn && (
-        <>
-          <div className="mini-profile-card">
-            <div className="mini-profile-avatar">A</div>
-            <div>
-              <h2>AYEN Player</h2>
-              <span>Telegram account not connected</span>
-            </div>
-            <span className="mini-profile-badge">DEMO</span>
-          </div>
-
-          <div className="mini-empty-state">
-            <span>✈️</span>
-            <h3>Connect your Telegram account</h3>
-            <p>
-              Open AYEN LOTTERY through Telegram to connect your account
-              and view your profile.
-            </p>
-          </div>
-        </>
+      {!loading && !signedIn && !error && (
+        <div className="mini-empty-state">
+          <span>✈️</span>
+          <h3>Connect your Telegram account</h3>
+          <p>
+            Open AYEN LOTTERY through Telegram to view your profile.
+          </p>
+        </div>
       )}
 
-      {!loading && !error && signedIn && (
+      {!loading && signedIn && profile && (
         <>
           <div className="mini-profile-card">
-            {profile?.photo_url ? (
+            {profile.photo_url ? (
               <img
                 src={profile.photo_url}
                 alt="Profile"
@@ -142,63 +212,162 @@ export default function ProfilePage() {
             <div>
               <h2>{displayName}</h2>
               <span>
-                {profile?.telegram_username
+                {profile.telegram_username
                   ? `@${profile.telegram_username}`
                   : "Telegram profile"}
               </span>
             </div>
 
             <span className="mini-profile-badge">
-              {profile?.status || "ACTIVE"}
+              {profile.status || "ACTIVE"}
             </span>
           </div>
 
+          {success && (
+            <div className="mini-empty-state">
+              <p>✅ {success}</p>
+            </div>
+          )}
+
+          {error && (
+            <div className="mini-empty-state">
+              <p>⚠️ {error}</p>
+            </div>
+          )}
+
           <div className="mini-profile-section">
-            <h3>Account information</h3>
+            <div className="d-flex justify-content-between align-items-center">
+              <h3>Account information</h3>
 
-            <div className="mini-profile-item">
-              <span>👤</span>
-              <div>
-                <small>Full name</small>
-                <strong>{fullName || "Not provided"}</strong>
-              </div>
+              {!editing && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSuccess("");
+                    setError("");
+                    setEditing(true);
+                  }}
+                >
+                  Edit
+                </button>
+              )}
             </div>
 
-            <div className="mini-profile-item">
-              <span>✈️</span>
-              <div>
-                <small>Telegram username</small>
-                <strong>
-                  {profile?.telegram_username
-                    ? `@${profile.telegram_username}`
-                    : "Not connected"}
-                </strong>
-              </div>
-            </div>
+            {editing ? (
+              <form onSubmit={saveProfile}>
+                <div className="mini-profile-item">
+                  <span>👤</span>
+                  <div className="w-100">
+                    <label htmlFor="first_name">First name</label>
+                    <input
+                      id="first_name"
+                      name="first_name"
+                      type="text"
+                      value={form.first_name}
+                      onChange={handleChange}
+                      maxLength={100}
+                      autoComplete="given-name"
+                    />
+                  </div>
+                </div>
 
-            <div className="mini-profile-item">
-              <span>🆔</span>
-              <div>
-                <small>Telegram ID</small>
-                <strong>{profile?.telegram_id || "Not connected"}</strong>
-              </div>
-            </div>
+                <div className="mini-profile-item">
+                  <span>👤</span>
+                  <div className="w-100">
+                    <label htmlFor="last_name">Last name</label>
+                    <input
+                      id="last_name"
+                      name="last_name"
+                      type="text"
+                      value={form.last_name}
+                      onChange={handleChange}
+                      maxLength={100}
+                      autoComplete="family-name"
+                    />
+                  </div>
+                </div>
 
-            <div className="mini-profile-item">
-              <span>📞</span>
-              <div>
-                <small>Phone number</small>
-                <strong>{profile?.phone || "Not provided"}</strong>
-              </div>
-            </div>
+                <div className="mini-profile-item">
+                  <span>📞</span>
+                  <div className="w-100">
+                    <label htmlFor="phone">Phone number</label>
+                    <input
+                      id="phone"
+                      name="phone"
+                      type="tel"
+                      value={form.phone}
+                      onChange={handleChange}
+                      maxLength={25}
+                      placeholder="+251 9..."
+                      autoComplete="tel"
+                    />
+                  </div>
+                </div>
 
-            <div className="mini-profile-item">
-              <span>📅</span>
-              <div>
-                <small>Member since</small>
-                <strong>{joinedDate}</strong>
-              </div>
-            </div>
+                <div className="d-flex gap-2 mt-3">
+                  <button
+                    type="submit"
+                    disabled={saving}
+                  >
+                    {saving ? "Saving..." : "Save changes"}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={cancelEditing}
+                    disabled={saving}
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </form>
+            ) : (
+              <>
+                <div className="mini-profile-item">
+                  <span>👤</span>
+                  <div>
+                    <small>Full name</small>
+                    <strong>{fullName || "Not provided"}</strong>
+                  </div>
+                </div>
+
+                <div className="mini-profile-item">
+                  <span>✈️</span>
+                  <div>
+                    <small>Telegram username</small>
+                    <strong>
+                      {profile.telegram_username
+                        ? `@${profile.telegram_username}`
+                        : "Not connected"}
+                    </strong>
+                  </div>
+                </div>
+
+                <div className="mini-profile-item">
+                  <span>🆔</span>
+                  <div>
+                    <small>Telegram ID</small>
+                    <strong>{profile.telegram_id || "Not connected"}</strong>
+                  </div>
+                </div>
+
+                <div className="mini-profile-item">
+                  <span>📞</span>
+                  <div>
+                    <small>Phone number</small>
+                    <strong>{profile.phone || "Not provided"}</strong>
+                  </div>
+                </div>
+
+                <div className="mini-profile-item">
+                  <span>📅</span>
+                  <div>
+                    <small>Member since</small>
+                    <strong>{joinedDate}</strong>
+                  </div>
+                </div>
+              </>
+            )}
           </div>
         </>
       )}
@@ -236,6 +405,7 @@ export default function ProfilePage() {
           type="button"
           className="mini-profile-setting"
           onClick={loadProfile}
+          disabled={saving}
         >
           <span>↻</span>
           Refresh profile

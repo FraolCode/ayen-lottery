@@ -2132,3 +2132,254 @@ button:disabled { cursor: default; }
     margin-top: 5px;
   }
 }
+
+
+.contest-refresh-btn {
+  border: none;
+  background: transparent;
+  color: inherit;
+  font-size: 22px;
+  cursor: pointer;
+  padding: 4px 8px;
+  line-height: 1;
+}
+
+.contest-refresh-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.refresh-spinning {
+  display: inline-block;
+  animation: refresh-spin 0.8s linear infinite;
+}
+
+@keyframes refresh-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+
+.number-tile.available {
+  /* Keep your existing available tile appearance */
+}
+
+.number-tile.selected {
+  /* Keep your existing selected tile appearance */
+}
+
+.number-tile.sold,
+.number-tile.reserved,
+.number-tile.unavailable {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.number-tile.sold {
+  text-decoration: line-through;
+}
+
+.number-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 16px;
+  font-size: 12px;
+}
+
+.number-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.number-legend i {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  display: inline-block;
+}
+
+.number-legend i.available {
+  background: #22c55e;
+}
+
+.number-legend i.selected {
+  background: #3b82f6;
+}
+
+.number-legend i.reserved {
+  background: #f59e0b;
+}
+
+.number-legend i.sold {
+  background: #ef4444;
+}
+
+.number-legend i.unavailable {
+  background: #9ca3af;
+}
+
+
+/* Wallet balance */
+
+.wallet-selection-balance {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px;
+  margin-bottom: 16px;
+  border: 1px solid rgba(184, 237, 98, .2);
+  border-radius: 13px;
+  background: rgba(184, 237, 98, .055);
+}
+
+.wallet-selection-balance > div {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.wallet-selection-balance span {
+  color: var(--muted);
+  font-size: 10px;
+}
+
+.wallet-selection-balance strong {
+  color: var(--green);
+  font-size: 17px;
+}
+
+.wallet-selection-balance button {
+  border: 1px solid var(--panel-border);
+  border-radius: 8px;
+  padding: 7px 10px;
+  background: #18251b;
+  color: var(--green);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.wallet-selection-balance button:disabled {
+  opacity: .5;
+  cursor: not-allowed;
+}
+
+.wallet-selection-error {
+  margin: 4px 0 0;
+  color: #e57373;
+  font-size: 11px;
+}
+
+/* Insufficient balance popup */
+
+.wallet-limit-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(0, 0, 0, .75);
+  backdrop-filter: blur(4px);
+}
+
+.wallet-limit-modal {
+  width: 100%;
+  max-width: 340px;
+  padding: 22px;
+  border: 1px solid rgba(184, 237, 98, .2);
+  border-radius: 16px;
+  background: #18251b;
+  color: white;
+  text-align: center;
+  box-shadow: 0 15px 50px rgba(0, 0, 0, .35);
+}
+
+.wallet-limit-icon {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  margin: 0 auto 14px;
+  border: 1px solid rgba(184, 237, 98, .2);
+  border-radius: 13px;
+  background: rgba(184, 237, 98, .08);
+  color: var(--green);
+  font-size: 25px;
+  font-weight: 700;
+}
+
+.wallet-limit-modal h3 {
+  margin: 0 0 9px;
+  color: white;
+  font-size: 16px;
+}
+
+.wallet-limit-modal p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+.wallet-limit-details {
+  margin: 18px 0;
+  padding: 12px 14px;
+  border: 1px solid var(--panel-border);
+  border-radius: 12px;
+  background: rgba(184, 237, 98, .04);
+  text-align: left;
+}
+
+.wallet-limit-details div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 7px 0;
+  font-size: 11px;
+}
+
+.wallet-limit-details span {
+  color: var(--muted);
+}
+
+.wallet-limit-details strong {
+  color: var(--green);
+}
+
+.wallet-limit-deposit,
+.wallet-limit-close {
+  display: block;
+  width: 100%;
+  padding: 12px;
+  border-radius: 9px;
+  text-align: center;
+  text-decoration: none;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.wallet-limit-deposit {
+  border: 1px solid var(--green);
+  background: var(--green);
+  color: #18251b;
+}
+
+.wallet-limit-close {
+  margin-top: 8px;
+  border: 1px solid var(--panel-border);
+  background: transparent;
+  color: var(--muted);
+}
+
+.wallet-limit-close:hover {
+  background: rgba(184, 237, 98, .055);
+  color: white;
+}
+
+
