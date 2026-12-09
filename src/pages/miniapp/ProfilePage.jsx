@@ -1,5 +1,5 @@
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
 
 export default function ProfilePage() {
@@ -8,30 +8,21 @@ export default function ProfilePage() {
   const [error, setError] = useState("");
   const [signedIn, setSignedIn] = useState(false);
 
-  useEffect(() => {
-    let cancelled = false;
+  const loadProfile = useCallback(async () => {
+    setLoading(true);
+    setError("");
 
-    async function loadProfile() {
-      setLoading(true);
-      setError("");
-
+    try {
       const {
         data: { user },
         error: authError,
       } = await supabase.auth.getUser();
 
-      if (cancelled) return;
-
-      if (authError) {
-        setError(authError.message);
-        setLoading(false);
-        return;
-      }
+      if (authError) throw authError;
 
       if (!user) {
         setSignedIn(false);
         setProfile(null);
-        setLoading(false);
         return;
       }
 
@@ -45,30 +36,39 @@ export default function ProfilePage() {
         .eq("id", user.id)
         .maybeSingle();
 
-      if (cancelled) return;
+      if (profileError) throw profileError;
 
-      if (profileError) {
-        setError(profileError.message);
-        setLoading(false);
-        return;
+      if (!data) {
+        throw new Error("Your profile could not be found.");
       }
 
       setProfile(data);
+    } catch (err) {
+      setError(err.message || "Could not load your profile.");
+    } finally {
       setLoading(false);
     }
+  }, []);
 
+  useEffect(() => {
     loadProfile();
 
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange(() => {
+      loadProfile();
+    });
+
+    return () => subscription.unsubscribe();
+  }, [loadProfile]);
 
   const fullName = profile
     ? [profile.first_name, profile.last_name].filter(Boolean).join(" ")
     : "";
 
-  const displayName = fullName || profile?.telegram_username || "AYEN Player";
+  const displayName =
+    fullName || profile?.telegram_username || "AYEN Player";
+
   const initial = displayName.charAt(0).toUpperCase() || "A";
 
   const joinedDate = profile?.created_at
@@ -87,22 +87,18 @@ export default function ProfilePage() {
           <h1>My Profile</h1>
           <p>Manage your account information.</p>
         </div>
+
         <div className="mini-heading-icon">👤</div>
       </div>
 
-      {loading && (
-        <p className="muted">Loading your profile...</p>
-      )}
+      {loading && <p className="muted">Loading your profile...</p>}
 
       {!loading && error && (
         <div className="mini-empty-state">
           <span>⚠️</span>
           <h3>Could not load profile</h3>
           <p>{error}</p>
-          <button
-            type="button"
-            onClick={() => window.location.reload()}
-          >
+          <button type="button" onClick={loadProfile}>
             Try again
           </button>
         </div>
@@ -123,8 +119,8 @@ export default function ProfilePage() {
             <span>✈️</span>
             <h3>Connect your Telegram account</h3>
             <p>
-              Your Telegram profile information and account settings
-              will appear here after you sign in.
+              Open AYEN LOTTERY through Telegram to connect your account
+              and view your profile.
             </p>
           </div>
         </>
@@ -234,6 +230,17 @@ export default function ProfilePage() {
         <span>Discover your luck.</span>
         <small>Version 1.0.0</small>
       </div>
+
+      {!loading && signedIn && (
+        <button
+          type="button"
+          className="mini-profile-setting"
+          onClick={loadProfile}
+        >
+          <span>↻</span>
+          Refresh profile
+        </button>
+      )}
     </div>
   );
 }
