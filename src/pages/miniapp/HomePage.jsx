@@ -165,6 +165,15 @@ export default function HomePage() {
         </section>
       )}
 
+      <Link to="/results" className="home-results-link">
+  <span className="home-results-icon">🏆</span>
+  <span>
+    <strong>Draw Results</strong>
+    <small>Check the latest winning numbers</small>
+  </span>
+  <span className="home-results-arrow">→</span>
+</Link>
+
       <div className="home-bottom-note">
         <span>✦</span>
         <p>Choose your numbers. Your next chance starts here.</p>
