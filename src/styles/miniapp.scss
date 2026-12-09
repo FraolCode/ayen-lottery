@@ -2838,3 +2838,371 @@ button:disabled { cursor: default; }
   color: #ffd27a;
   background: rgba(255, 190, 70, 0.12);
 }
+
+
+
+.mini-wallet-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-bottom: 30px;
+
+  button {
+    background: #1c3028;
+    border: 1px solid #34483d;
+    color: #e9eee9;
+    border-radius: 13px;
+    padding: 14px;
+    font-weight: 700;
+    font-size: 13px;
+    cursor: not-allowed;
+    opacity: 0.55;
+
+    span {
+      color: #c5a45a;
+      font-size: 19px;
+      margin-right: 8px;
+    }
+  }
+}
+
+.mini-wallet-history-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.mini-wallet-refresh {
+  background: #263b30;
+  border: 1px solid #496b51;
+  color: #c5a45a;
+  border-radius: 10px;
+  padding: 8px 12px;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+
+  &:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+}
+
+.mini-transaction-status {
+  text-transform: capitalize;
+
+  &.completed {
+    color: #79d99b;
+  }
+
+  &.pending {
+    color: #c5a45a;
+  }
+
+  &.failed,
+  &.reversed {
+    color: #e4a27f;
+  }
+}
+
+
+
+/* Wallet deposit */
+
+.mini-deposit-panel {
+  background: #17251f;
+  border: 1px solid #496b51;
+  border-radius: 17px;
+  padding: 18px;
+  margin-bottom: 25px;
+
+  h2 {
+    font-size: 18px;
+    margin: 4px 0 0;
+  }
+
+  input {
+    width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+    background: #101b16;
+    border: 1px solid #34483d;
+    border-radius: 11px;
+    padding: 13px;
+    color: #f4f6f5;
+    font-size: 13px;
+    margin-bottom: 13px;
+  }
+
+  input:focus {
+    outline: none;
+    border-color: #c5a45a;
+  }
+}
+
+.mini-deposit-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 18px;
+}
+
+.mini-deposit-close {
+  border: 0;
+  background: #293a32;
+  color: #f4f6f5;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  font-size: 21px;
+}
+
+.mini-deposit-description {
+  color: #aab8ae;
+  font-size: 12px;
+  line-height: 1.6;
+  margin-bottom: 15px;
+}
+
+.mini-deposit-label {
+  display: block;
+  color: #c5cfc7;
+  font-size: 11px;
+  font-weight: 700;
+  margin-bottom: 8px;
+}
+
+.mini-deposit-limits {
+  color: #89958f;
+  font-size: 10px;
+  margin: -3px 0 17px;
+}
+
+.mini-deposit-primary {
+  display: block;
+  width: 100%;
+  background: #c5a45a;
+  border: 0;
+  border-radius: 11px;
+  color: #17251f;
+  padding: 14px;
+  font-size: 13px;
+  font-weight: 800;
+  margin-top: 13px;
+  cursor: pointer;
+
+  &:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+}
+
+.mini-deposit-amount {
+  color: #c5a45a;
+  font-size: 27px;
+  font-weight: 900;
+  text-align: center;
+  margin: 15px 0;
+}
+
+.mini-telebirr-details {
+  background: #101b16;
+  border: 1px solid #34483d;
+  border-radius: 13px;
+  padding: 5px 13px;
+  margin: 15px 0;
+
+  > div {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    padding: 13px 0;
+    border-bottom: 1px solid #293a32;
+
+    &:last-child {
+      border-bottom: 0;
+    }
+
+    span {
+      color: #89958f;
+      font-size: 11px;
+    }
+
+    strong {
+      color: #f4f6f5;
+      font-size: 12px;
+      text-align: right;
+    }
+  }
+}
+
+.mini-deposit-copy {
+  width: 100%;
+  background: #263b30;
+  border: 1px solid #496b51;
+  border-radius: 10px;
+  color: #c5a45a;
+  padding: 11px;
+  font-size: 11px;
+  font-weight: 700;
+  margin-bottom: 16px;
+}
+
+.mini-deposit-countdown {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background: #263b30;
+  border-radius: 11px;
+  padding: 13px;
+  margin-bottom: 18px;
+
+  span {
+    color: #aab8ae;
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 1px;
+  }
+
+  strong {
+    color: #c5a45a;
+    font-size: 20px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  &.expired strong {
+    color: #e4a27f;
+  }
+}
+
+.mini-deposit-message {
+  border-radius: 10px;
+  padding: 12px;
+  font-size: 11px;
+  line-height: 1.6;
+  margin-bottom: 15px;
+
+  &.error {
+    background: rgba(228, 162, 127, 0.1);
+    border: 1px solid rgba(228, 162, 127, 0.3);
+    color: #e4a27f;
+  }
+
+  &.success {
+    background: rgba(121, 217, 155, 0.1);
+    border: 1px solid rgba(121, 217, 155, 0.3);
+    color: #79d99b;
+  }
+}
+
+.mini-deposit-file-name {
+  color: #c5a45a;
+  font-size: 10px;
+  overflow-wrap: anywhere;
+}
+
+.mini-deposit-submitted {
+  text-align: center;
+  padding: 15px 5px;
+
+  h3 {
+    color: #f4f6f5;
+    margin: 12px 0 8px;
+  }
+
+  p {
+    color: #aab8ae;
+    font-size: 12px;
+    line-height: 1.7;
+  }
+}
+
+.mini-deposit-check {
+  width: 54px;
+  height: 54px;
+  display: grid;
+  place-items: center;
+  margin: 0 auto;
+  border-radius: 50%;
+  background: rgba(121, 217, 155, 0.12);
+  color: #79d99b;
+  font-size: 27px;
+}
+
+.mini-deposit-status {
+  display: inline-block;
+  background: #263b30;
+  color: #c5a45a;
+  border-radius: 20px;
+  padding: 8px 13px;
+  font-size: 11px;
+  font-weight: 800;
+  margin-top: 10px;
+}
+
+.mini-deposit-history {
+  margin: 20px 0;
+
+  h3 {
+    font-size: 14px;
+    margin-bottom: 10px;
+  }
+}
+
+.mini-deposit-history-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  background: #17251f;
+  border: 1px solid #293a32;
+  border-radius: 12px;
+  padding: 13px;
+  margin-bottom: 8px;
+
+  > div {
+    display: grid;
+    gap: 5px;
+    min-width: 0;
+  }
+
+  strong {
+    color: #f4f6f5;
+    font-size: 12px;
+  }
+
+  span {
+    color: #89958f;
+    font-size: 10px;
+  }
+}
+
+.mini-deposit-status-badge {
+  flex-shrink: 0;
+  background: #293a32;
+  border-radius: 20px;
+  padding: 6px 9px;
+  font-weight: 700;
+
+  &.approved {
+    color: #79d99b;
+  }
+
+  &.rejected,
+  &.expired {
+    color: #e4a27f;
+  }
+
+  &.pending,
+  &.submitted,
+  &.under_review {
+    color: #c5a45a;
+  }
+}
+
+.mini-deposit-rejection {
+  color: #e4a27f !important;
+  overflow-wrap: anywhere;
+}
