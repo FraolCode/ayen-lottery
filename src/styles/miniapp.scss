@@ -3206,3 +3206,132 @@ button:disabled { cursor: default; }
   color: #e4a27f !important;
   overflow-wrap: anywhere;
 }
+
+
+/* Wallet heading */
+.wallet-page-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.wallet-page-heading h1 {
+  font-size: 22px;
+  line-height: 1.25;
+  margin: 0;
+}
+
+.wallet-page-heading p {
+  margin-top: 5px;
+}
+
+.wallet-heading-icon {
+  width: 46px;
+  height: 46px;
+  min-width: 46px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 14px;
+}
+
+.wallet-heading-icon svg {
+  display: block;
+}
+
+
+
+/* Wallet heading */
+.wallet-page-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.wallet-page-heading h1 {
+  font-size: 22px;
+  line-height: 1.25;
+  margin: 0;
+}
+
+.wallet-page-heading p {
+  margin-top: 5px;
+}
+
+.wallet-heading-icon {
+  width: 46px;
+  height: 46px;
+  min-width: 46px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 14px;
+}
+
+.wallet-heading-icon svg {
+  display: block;
+}
+
+/* Wallet withdrawal */
+.mini-withdraw-panel {
+  margin-top: 18px;
+  padding: 17px;
+  border: 1px solid rgba(184, 237, 98, 0.2);
+  border-radius: 16px;
+  background: rgba(184, 237, 98, 0.035);
+}
+
+.mini-withdraw-panel form {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+}
+
+.mini-withdraw-panel input {
+  width: 100%;
+  min-width: 0;
+}
+
+.mini-withdraw-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 15px 0;
+  padding: 15px;
+  border: 1px solid rgba(184, 237, 98, 0.16);
+  border-radius: 12px;
+  background: rgba(0, 0, 0, 0.15);
+}
+
+.mini-withdraw-summary > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.mini-withdraw-summary span {
+  color: var(--text-muted, #9a9a9a);
+  font-size: 12px;
+}
+
+.mini-withdraw-summary strong {
+  font-size: 13px;
+  text-align: right;
+}
+
+.mini-withdraw-summary > div:last-child {
+  padding-top: 11px;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.mini-withdraw-summary > div:last-child strong {
+  color: #b8ed62;
+  font-size: 16px;
+}
+
+.mini-withdraw-history {
+  margin-bottom: 20px;
+}
