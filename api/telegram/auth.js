@@ -137,8 +137,15 @@ export default async function handler(req, res) {
     profileError = existing.error;
 
     if (profileError) {
-      throw new Error("Could not retrieve your account.");
-    }
+  console.error("AYEN PROFILE LOOKUP ERROR:", {
+    code: profileError.code,
+    message: profileError.message,
+    details: profileError.details,
+    hint: profileError.hint,
+  });
+
+  throw new Error("Could not retrieve your account.");
+}
 
     let authUser;
 
