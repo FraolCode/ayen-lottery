@@ -1,4 +1,3 @@
-
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { supabase } from "@/lib/supabase";
 
@@ -94,7 +93,9 @@ function transactionIcon(type, direction) {
 
 // Accepts a transaction code or extracts one from a full Telebirr SMS.
 function extractTransactionReference(value) {
-  const text = String(value || "").trim().toUpperCase();
+  const text = String(value || "")
+    .trim()
+    .toUpperCase();
 
   if (!text) return "";
 
@@ -140,7 +141,8 @@ function requestStatusDescription(status, type) {
   if (type === "deposit") {
     if (status === "APPROVED") return "Your wallet has been credited.";
     if (status === "UNDER_REVIEW") return "Your payment is being checked.";
-    if (status === "SUBMITTED") return "Your payment proof is awaiting verification.";
+    if (status === "SUBMITTED")
+      return "Your payment proof is awaiting verification.";
     return "Waiting for your Telebirr payment.";
   }
 
@@ -190,6 +192,17 @@ export default function WalletPage() {
   const showToast = useCallback((message) => {
     setToast(message);
   }, []);
+
+  // Automatically dismiss notifications after 3 seconds.
+  useEffect(() => {
+    if (!toast) return;
+
+    const timeout = setTimeout(() => {
+      setToast("");
+    }, 3000);
+
+    return () => clearTimeout(timeout);
+  }, [toast]);
 
   // Load wallet and request histories.
   useEffect(() => {
@@ -648,9 +661,7 @@ export default function WalletPage() {
         ...data,
         payout_minor: Number(data.payout_minor ?? preview.amountMinor),
         fee_minor: Number(data.fee_minor ?? preview.feeMinor),
-        total_debit_minor: Number(
-          data.total_debit_minor ?? preview.totalMinor
-        ),
+        total_debit_minor: Number(data.total_debit_minor ?? preview.totalMinor),
       });
 
       setWithdrawalAmount("");
@@ -659,9 +670,7 @@ export default function WalletPage() {
       showToast("Withdrawal request submitted.");
       refreshWallet();
     } catch (err) {
-      setWithdrawalError(
-        err.message || "Could not submit withdrawal request."
-      );
+      setWithdrawalError(err.message || "Could not submit withdrawal request.");
     } finally {
       setWithdrawalLoading(false);
     }
@@ -734,12 +743,39 @@ export default function WalletPage() {
   const pendingRequest =
     activeDeposit?.status === "PENDING" && remainingSeconds > 0;
 
+  {
+    /* Wallet Balance */
+  }
+  <section className={`mini-wallet-card ${loading ? "is-loading" : ""}`}>
+    <div className="mini-wallet-card-top">
+      <span className="wallet-balance-label">AVAILABLE BALANCE</span>
+      <span className="mini-wallet-symbol">{currency}</span>
+    </div>
+
+    <div className="mini-wallet-balance">
+      {loading ? (
+        <div className="wallet-balance-skeleton" aria-label="Loading balance" />
+      ) : (
+        formatETB(balanceMinor)
+      )}
+    </div>
+
+    <div className="mini-wallet-card-bottom">
+      <span>AYEN WALLET</span>
+      <span className="wallet-secure-label">
+        <span className="wallet-secure-dot" />
+        YOUR ACCOUNT
+      </span>
+    </div>
+  </section>;
+
   return (
     <div className="mini-page wallet-page">
       <div className="mini-page-heading wallet-page-heading">
-        <div>
+        <div className="wallet-heading-content">
+          <span className="wallet-eyebrow">AYEN ACCOUNT</span>
           <h1>My Wallet</h1>
-          <p>Manage your AYEN wallet.</p>
+          <p>Your balance and transactions in one place.</p>
         </div>
 
         <div className="mini-heading-icon wallet-heading-icon">
@@ -763,14 +799,21 @@ export default function WalletPage() {
       </div>
 
       {/* Balance */}
-      <section className="mini-wallet-card">
+      <section className={`mini-wallet-card ${loading ? "is-loading" : ""}`}>
         <div className="mini-wallet-card-top">
           <span>YOUR MONEY</span>
           <span className="mini-wallet-symbol">{currency}</span>
         </div>
 
         <div className="mini-wallet-balance">
-          {loading ? "..." : formatETB(balanceMinor)}
+          {loading ? (
+            <div
+              className="wallet-balance-skeleton"
+              aria-label="Loading balance"
+            />
+          ) : (
+            formatETB(balanceMinor)
+          )}
         </div>
 
         <div className="mini-wallet-card-bottom">
@@ -950,8 +993,8 @@ export default function WalletPage() {
                   </div>
                 ) : (
                   <div className="wallet-message error">
-                    This request has expired. Close this window and create a
-                    new deposit request if you still need to make a payment.
+                    This request has expired. Close this window and create a new
+                    deposit request if you still need to make a payment.
                   </div>
                 )}
               </div>
@@ -1011,7 +1054,9 @@ export default function WalletPage() {
                   className="wallet-primary-button"
                   disabled={depositLoading}
                 >
-                  {depositLoading ? "Submitting proof..." : "Submit payment proof"}
+                  {depositLoading
+                    ? "Submitting proof..."
+                    : "Submit payment proof"}
                 </button>
 
                 <button
@@ -1034,8 +1079,8 @@ export default function WalletPage() {
                   waiting for manual verification.
                 </p>
                 <p>
-                  Your wallet will only be credited after your Telebirr
-                  transfer is approved.
+                  Your wallet will only be credited after your Telebirr transfer
+                  is approved.
                 </p>
                 <span className="wallet-status-pill submitted">
                   {statusLabel(activeDeposit.status)}
@@ -1129,8 +1174,8 @@ export default function WalletPage() {
             ) : (
               <form onSubmit={submitWithdrawal}>
                 <p className="wallet-description">
-                  Enter the amount you want to receive in your Telebirr
-                  account. A 1% fee is added to your requested amount.
+                  Enter the amount you want to receive in your Telebirr account.
+                  A 1% fee is added to your requested amount.
                 </p>
 
                 <label className="wallet-field-label">
@@ -1145,9 +1190,7 @@ export default function WalletPage() {
                   max="10000"
                   step="0.01"
                   value={withdrawalAmount}
-                  onChange={(event) =>
-                    setWithdrawalAmount(event.target.value)
-                  }
+                  onChange={(event) => setWithdrawalAmount(event.target.value)}
                   placeholder="Example: 500"
                   required
                 />
@@ -1174,9 +1217,7 @@ export default function WalletPage() {
                   className="wallet-input"
                   type="tel"
                   value={recipientAccount}
-                  onChange={(event) =>
-                    setRecipientAccount(event.target.value)
-                  }
+                  onChange={(event) => setRecipientAccount(event.target.value)}
                   placeholder="09XXXXXXXX"
                   required
                 />
@@ -1409,25 +1450,46 @@ export default function WalletPage() {
           <p>Your latest 30 wallet transactions</p>
         </div>
 
-        <button
-          type="button"
-          className="mini-wallet-refresh"
-          onClick={refreshWallet}
-          disabled={loading || refreshing}
-        >
-          {refreshing ? "Refreshing..." : "Refresh"}
-        </button>
+        {loading ? (
+          <div className="wallet-refresh-skeleton" />
+        ) : (
+          <button
+            type="button"
+            className="mini-wallet-refresh"
+            onClick={refreshWallet}
+            disabled={refreshing}
+          >
+            {refreshing ? "Refreshing..." : "Refresh"}
+          </button>
+        )}
       </div>
 
-      {loading && <p className="muted">Loading your wallet...</p>}
+      {loading && (
+        <div className="mini-wallet-transactions-skeleton">
+          {[1, 2].map((item) => (
+            <div className="mini-wallet-transaction-skeleton" key={item}>
+              <div className="wallet-transaction-skeleton-icon" />
+
+              <div className="wallet-transaction-skeleton-info">
+                <div className="wallet-skeleton-line wallet-skeleton-title" />
+                <div className="wallet-skeleton-line wallet-skeleton-subtitle" />
+                <div className="wallet-skeleton-line wallet-skeleton-status" />
+              </div>
+
+              <div className="wallet-transaction-skeleton-amount">
+                <div className="wallet-skeleton-line wallet-skeleton-price" />
+                <div className="wallet-skeleton-line wallet-skeleton-balance" />
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
 
       {!loading && !signedIn && (
         <div className="mini-empty-state">
           <span>!</span>
           <h3>Connect your Telegram account</h3>
-          <p>
-            Sign in through the AYEN Telegram Mini App to view your wallet.
-          </p>
+          <p>Sign in through the AYEN Telegram Mini App to view your wallet.</p>
         </div>
       )}
 
@@ -1449,7 +1511,10 @@ export default function WalletPage() {
               const isCredit = transaction.direction === "CREDIT";
 
               return (
-                <article className="wallet-transaction-row" key={transaction.id}>
+                <article
+                  className="wallet-transaction-row"
+                  key={transaction.id}
+                >
                   <div
                     className={`wallet-transaction-icon ${
                       isCredit ? "credit" : "debit"
@@ -1475,6 +1540,7 @@ export default function WalletPage() {
                       {isCredit ? "+" : "−"}
                       {formatETB(transaction.amount_minor)}
                     </strong>
+
                     {transaction.balance_after_minor !== null &&
                       transaction.balance_after_minor !== undefined && (
                         <span>
@@ -1499,15 +1565,8 @@ export default function WalletPage() {
 
       {toast && (
         <div className="wallet-toast" role="status">
-          <span>✓</span>
-          {toast}
-          <button
-            type="button"
-            onClick={() => setToast("")}
-            aria-label="Dismiss notification"
-          >
-            ×
-          </button>
+          <span className="wallet-toast-icon">✓</span>
+          <span>{toast}</span>
         </div>
       )}
     </div>

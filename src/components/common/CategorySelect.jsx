@@ -79,8 +79,8 @@ export default function CategorySelect({
                     ? "selected"
                     : ""
                   : selectedValue == elm
-                  ? "selected"
-                  : ""
+                    ? "selected"
+                    : ""
               }  text text-1`}
             >
               {elm}

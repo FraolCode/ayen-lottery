@@ -1,4 +1,3 @@
-
 import { useEffect, useMemo, useState } from "react";
 import { supabase } from "@/lib/supabase";
 
@@ -91,9 +90,15 @@ export default function MyTicketsPage() {
           return;
         }
 
-        const contestIds = [...new Set(entries.map((entry) => entry.contest_id))];
-        const numberIds = [...new Set(entries.map((entry) => entry.contest_number_id))];
-        const purchaseIds = [...new Set(entries.map((entry) => entry.purchase_id))];
+        const contestIds = [
+          ...new Set(entries.map((entry) => entry.contest_id)),
+        ];
+        const numberIds = [
+          ...new Set(entries.map((entry) => entry.contest_number_id)),
+        ];
+        const purchaseIds = [
+          ...new Set(entries.map((entry) => entry.purchase_id)),
+        ];
 
         const [
           { data: contests, error: contestsError },
@@ -114,7 +119,9 @@ export default function MyTicketsPage() {
 
           supabase
             .from("purchases")
-            .select("id, purchase_reference, total_minor, currency, status, created_at")
+            .select(
+              "id, purchase_reference, total_minor, currency, status, created_at"
+            )
             .in("id", purchaseIds),
         ]);
 
@@ -162,7 +169,9 @@ export default function MyTicketsPage() {
             purchaseStatus: purchase?.status || "Unavailable",
             purchaseTotal: purchase?.total_minor ?? entry.price_paid_minor,
             purchaseCurrency: purchase?.currency || "ETB",
-            purchaseDate: formatDate(purchase?.created_at || entry.purchased_at),
+            purchaseDate: formatDate(
+              purchase?.created_at || entry.purchased_at
+            ),
             contestId: entry.contest_id,
             contest: contest?.title || "Contest",
             contestStatus: contest?.status || "UNKNOWN",
@@ -245,9 +254,7 @@ export default function MyTicketsPage() {
   const filteredGroups = useMemo(() => {
     if (filter === "ALL") return groups;
 
-    return groups.filter(
-      (group) => getFilterCategory(group) === filter
-    );
+    return groups.filter((group) => getFilterCategory(group) === filter);
   }, [groups, filter]);
 
   const totalTickets = groups.reduce(
@@ -298,27 +305,52 @@ export default function MyTicketsPage() {
         </div>
       </div>
 
-      <div className="mini-ticket-summary">
-        <div>
-          <span>Total tickets</span>
-          <strong>{totalTickets}</strong>
-        </div>
-        <div>
-          <span>Active tickets</span>
-          <strong>{activeTickets}</strong>
-        </div>
-      </div>
+      {/* Ticket Summary */}
+      {loading ? (
+        <>
+          <div className="mini-ticket-summary mini-ticket-summary-skeleton">
+            {[1, 2].map((item) => (
+              <div key={item}>
+                <span className="ticket-summary-skeleton-label skeleton-shimmer" />
+                <span className="ticket-summary-skeleton-value skeleton-shimmer" />
+              </div>
+            ))}
+          </div>
 
-      <div className="mini-ticket-extra-summary">
-        <div>
-          <span>Completed tickets</span>
-          <strong>{completedTickets}</strong>
-        </div>
-        <div>
-          <span>Total paid</span>
-          <strong>{formatETB(totalPaidMinor)}</strong>
-        </div>
-      </div>
+          <div className="mini-ticket-extra-summary mini-ticket-summary-skeleton">
+            {[1, 2].map((item) => (
+              <div key={item}>
+                <span className="ticket-summary-skeleton-label skeleton-shimmer" />
+                <span className="ticket-summary-skeleton-value skeleton-shimmer" />
+              </div>
+            ))}
+          </div>
+        </>
+      ) : (
+        <>
+          <div className="mini-ticket-summary">
+            <div>
+              <span>Total tickets</span>
+              <strong>{totalTickets}</strong>
+            </div>
+            <div>
+              <span>Active tickets</span>
+              <strong>{activeTickets}</strong>
+            </div>
+          </div>
+
+          <div className="mini-ticket-extra-summary">
+            <div>
+              <span>Completed tickets</span>
+              <strong>{completedTickets}</strong>
+            </div>
+            <div>
+              <span>Total paid</span>
+              <strong>{formatETB(totalPaidMinor)}</strong>
+            </div>
+          </div>
+        </>
+      )}
 
       <div className="mini-filter-tabs mini-ticket-filters">
         {[
@@ -346,8 +378,8 @@ export default function MyTicketsPage() {
           <span>✈️</span>
           <h3>Connect your Telegram account</h3>
           <p>
-            Your tickets will appear here after you sign in through the
-            AYEN Telegram Mini App.
+            Your tickets will appear here after you sign in through the AYEN
+            Telegram Mini App.
           </p>
         </div>
       )}
@@ -360,6 +392,64 @@ export default function MyTicketsPage() {
           <button type="button" onClick={refreshTickets}>
             Try again
           </button>
+        </div>
+      )}
+
+      {/* Ticket List */}
+      {loading && (
+        <div className="mini-ticket-list mini-ticket-list-skeleton">
+          {[1, 2, 3].map((item) => (
+            <div
+              className="mini-ticket-card mini-ticket-card-skeleton"
+              key={item}
+            >
+              {/* Contest heading and status */}
+              <div className="mini-ticket-top">
+                <div className="ticket-skeleton-heading">
+                  <span className="ticket-skeleton-title skeleton-shimmer" />
+                  <span className="ticket-skeleton-date skeleton-shimmer" />
+                </div>
+
+                <span className="ticket-skeleton-status skeleton-shimmer" />
+              </div>
+
+              {/* Lucky numbers */}
+              <div className="mini-ticket-number-area">
+                <div className="mini-ticket-numbers-heading">
+                  <span className="ticket-skeleton-label skeleton-shimmer" />
+                  <span className="ticket-skeleton-count skeleton-shimmer" />
+                </div>
+
+                <div className="mini-number-list mini-grouped-number-list ticket-skeleton-numbers">
+                  {[1, 2, 3, 4, 5].map((number) => (
+                    <span className="skeleton-shimmer" key={number} />
+                  ))}
+                </div>
+              </div>
+
+              {/* Purchase information */}
+              <div className="mini-ticket-bottom">
+                <div>
+                  <span className="ticket-skeleton-label skeleton-shimmer" />
+                  <span className="ticket-skeleton-reference skeleton-shimmer" />
+                </div>
+
+                <div className="mini-ticket-price">
+                  <span className="ticket-skeleton-label skeleton-shimmer" />
+                  <span className="ticket-skeleton-price skeleton-shimmer" />
+                </div>
+              </div>
+
+              {/* Draw date */}
+              <div className="mini-ticket-prize">
+                <span className="ticket-skeleton-label skeleton-shimmer" />
+                <span className="ticket-skeleton-date-value skeleton-shimmer" />
+              </div>
+
+              {/* Details button */}
+              <div className="ticket-skeleton-button skeleton-shimmer" />
+            </div>
+          ))}
         </div>
       )}
 
@@ -383,13 +473,17 @@ export default function MyTicketsPage() {
                   <div className="mini-ticket-numbers-heading">
                     <span>Your lucky numbers</span>
                     <span className="mini-ticket-count">
-                      {group.ticketCount} {group.ticketCount === 1 ? "ticket" : "tickets"}
+                      {group.ticketCount}{" "}
+                      {group.ticketCount === 1 ? "ticket" : "tickets"}
                     </span>
                   </div>
 
                   <div className="mini-number-list mini-grouped-number-list">
                     {group.tickets.map((ticket) => (
-                      <span key={ticket.id} title={`Ticket ${ticket.reference}`}>
+                      <span
+                        key={ticket.id}
+                        title={`Ticket ${ticket.reference}`}
+                      >
                         {ticket.number}
                       </span>
                     ))}
@@ -512,7 +606,9 @@ export default function MyTicketsPage() {
                     <strong>{ticket.number}</strong>
                     <span>{ticket.reference}</span>
                   </div>
-                  <span className={`mini-status ${ticket.status.toLowerCase()}`}>
+                  <span
+                    className={`mini-status ${ticket.status.toLowerCase()}`}
+                  >
                     {ticket.status}
                   </span>
                 </div>

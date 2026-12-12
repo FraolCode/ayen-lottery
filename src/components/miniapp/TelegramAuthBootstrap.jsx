@@ -1,4 +1,3 @@
-
 import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
 
@@ -48,23 +47,18 @@ export default function TelegramAuthBootstrap({ children }) {
       const result = await response.json();
 
       if (!response.ok) {
-        throw new Error(
-          result.error || "Telegram authentication failed."
-        );
+        throw new Error(result.error || "Telegram authentication failed.");
       }
 
-      const { error: setSessionError } =
-        await supabase.auth.setSession({
-          access_token: result.session.access_token,
-          refresh_token: result.session.refresh_token,
-        });
+      const { error: setSessionError } = await supabase.auth.setSession({
+        access_token: result.session.access_token,
+        refresh_token: result.session.refresh_token,
+      });
 
       if (setSessionError) throw setSessionError;
     } catch (err) {
       console.error("AYEN authentication:", err);
-      setError(
-        err.message || "Could not connect your Telegram account."
-      );
+      setError(err.message || "Could not connect your Telegram account.");
     } finally {
       setLoading(false);
     }

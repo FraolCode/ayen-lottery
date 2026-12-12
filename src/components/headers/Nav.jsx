@@ -23,8 +23,8 @@ export default function Nav() {
                 ? "current-menu-item"
                 : ""
               : isMenuActive(item)
-              ? "current-menu-item"
-              : ""
+                ? "current-menu-item"
+                : ""
           } `}
         >
           {item.href ? (

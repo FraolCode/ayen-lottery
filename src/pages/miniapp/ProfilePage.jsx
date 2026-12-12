@@ -1,4 +1,3 @@
-
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
 
@@ -148,8 +147,7 @@ export default function ProfilePage() {
     ? [profile.first_name, profile.last_name].filter(Boolean).join(" ")
     : "";
 
-  const displayName =
-    fullName || profile?.telegram_username || "AYEN Player";
+  const displayName = fullName || profile?.telegram_username || "AYEN Player";
 
   const initial = displayName.charAt(0).toUpperCase() || "A";
 
@@ -190,12 +188,56 @@ export default function ProfilePage() {
         <div className="mini-empty-state">
           <span>✈️</span>
           <h3>Connect your Telegram account</h3>
-          <p>
-            Open AYEN LOTTERY through Telegram to view your profile.
-          </p>
+          <p>Open AYEN LOTTERY through Telegram to view your profile.</p>
         </div>
       )}
 
+      {/* Profile loading skeleton */}
+      {loading && (
+        <div className="mini-profile-loading" aria-label="Loading profile">
+          {/* Profile header skeleton */}
+          <div className="mini-profile-card profile-skeleton-card">
+            <div className="profile-skeleton-avatar skeleton-shimmer" />
+
+            <div className="profile-skeleton-heading">
+              <div className="profile-skeleton-line skeleton-shimmer profile-skeleton-name" />
+              <div className="profile-skeleton-line skeleton-shimmer profile-skeleton-username" />
+            </div>
+
+            <div className="profile-skeleton-badge skeleton-shimmer" />
+          </div>
+
+          {/* Account information skeleton */}
+          <div className="mini-profile-section profile-skeleton-section">
+            <div className="profile-skeleton-section-heading">
+              <div className="profile-skeleton-line skeleton-shimmer profile-skeleton-title" />
+              <div className="profile-skeleton-edit skeleton-shimmer" />
+            </div>
+
+            {[
+              "Full name",
+              "Telegram username",
+              "Telegram ID",
+              "Phone number",
+              "Member since",
+            ].map((item) => (
+              <div
+                className="mini-profile-item profile-skeleton-item"
+                key={item}
+              >
+                <div className="profile-skeleton-item-icon skeleton-shimmer" />
+
+                <div className="profile-skeleton-item-content">
+                  <div className="profile-skeleton-line skeleton-shimmer profile-skeleton-label" />
+                  <div className="profile-skeleton-line skeleton-shimmer profile-skeleton-value" />
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Actual profile */}
       {!loading && signedIn && profile && (
         <>
           <div className="mini-profile-card">
@@ -224,32 +266,26 @@ export default function ProfilePage() {
           </div>
 
           {success && (
-  <div
-    className="profile-success-overlay"
-    onClick={() => setSuccess("")}
-  >
-    <div
-      className="profile-success-modal"
-      onClick={(event) => event.stopPropagation()}
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="profile-success-title"
-    >
-      <div className="profile-success-icon">✓</div>
-
-      <h3 id="profile-success-title">Profile Updated!</h3>
-
-      <p>{success}</p>
-
-      <button
-        type="button"
-        onClick={() => setSuccess("")}
-      >
-        Done
-      </button>
-    </div>
-  </div>
-)}
+            <div
+              className="profile-success-overlay"
+              onClick={() => setSuccess("")}
+            >
+              <div
+                className="profile-success-modal"
+                onClick={(event) => event.stopPropagation()}
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="profile-success-title"
+              >
+                <div className="profile-success-icon">✓</div>
+                <h3 id="profile-success-title">Profile Updated!</h3>
+                <p>{success}</p>
+                <button type="button" onClick={() => setSuccess("")}>
+                  Done
+                </button>
+              </div>
+            </div>
+          )}
 
           {error && (
             <div className="mini-empty-state">
@@ -263,16 +299,16 @@ export default function ProfilePage() {
 
               {!editing && (
                 <button
-  type="button"
-  className="profile-edit-btn"
-  onClick={() => {
-    setSuccess("");
-    setError("");
-    setEditing(true);
-  }}
->
-  Edit
-</button>
+                  type="button"
+                  className="profile-edit-btn"
+                  onClick={() => {
+                    setSuccess("");
+                    setError("");
+                    setEditing(true);
+                  }}
+                >
+                  Edit
+                </button>
               )}
             </div>
 
@@ -283,7 +319,7 @@ export default function ProfilePage() {
                   <div className="w-100">
                     <label htmlFor="first_name">First name</label>
                     <input
-                    className="profile-form-input"
+                      className="profile-form-input"
                       id="first_name"
                       name="first_name"
                       type="text"
@@ -300,7 +336,7 @@ export default function ProfilePage() {
                   <div className="w-100">
                     <label htmlFor="last_name">Last name</label>
                     <input
-                    className="profile-form-input"
+                      className="profile-form-input"
                       id="last_name"
                       name="last_name"
                       type="text"
@@ -317,7 +353,7 @@ export default function ProfilePage() {
                   <div className="w-100">
                     <label htmlFor="phone">Phone number</label>
                     <input
-                    className="profile-form-input"
+                      className="profile-form-input"
                       id="phone"
                       name="phone"
                       type="tel"
@@ -332,7 +368,7 @@ export default function ProfilePage() {
 
                 <div className="d-flex gap-2 mt-3">
                   <button
-                  className="profile-save-btn"
+                    className="profile-save-btn"
                     type="submit"
                     disabled={saving}
                   >
@@ -340,7 +376,7 @@ export default function ProfilePage() {
                   </button>
 
                   <button
-                  className="profile-cancel-btn"
+                    className="profile-cancel-btn"
                     type="button"
                     onClick={cancelEditing}
                     disabled={saving}

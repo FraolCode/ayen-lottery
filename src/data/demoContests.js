@@ -1,4 +1,3 @@
-
 export const demoContests = [
   {
     id: "demo-mega-draw",

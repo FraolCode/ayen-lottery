@@ -1,4 +1,3 @@
-
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { supabase } from "@/lib/supabase";
@@ -74,7 +73,9 @@ export default function ResultsPage() {
       ];
 
       const numberIds = [
-        ...new Set((resultRows || []).map((result) => result.contest_number_id)),
+        ...new Set(
+          (resultRows || []).map((result) => result.contest_number_id)
+        ),
       ];
 
       const [
@@ -184,8 +185,8 @@ export default function ResultsPage() {
         <div>
           <strong>Official AYEN results</strong>
           <p>
-            Winning numbers are published here after a draw has been
-            completed and its results recorded.
+            Winning numbers are published here after a draw has been completed
+            and its results recorded.
           </p>
         </div>
       </div>
@@ -214,8 +215,8 @@ export default function ResultsPage() {
           <div className="results-empty-icon">🏆</div>
           <h3>No results yet</h3>
           <p>
-            There are no completed draws available right now. Once an
-            official draw is completed, its winning numbers will appear here.
+            There are no completed draws available right now. Once an official
+            draw is completed, its winning numbers will appear here.
           </p>
           <Link to="/contests" className="results-contests-link">
             Explore contests <span>→</span>

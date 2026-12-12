@@ -1,4 +1,3 @@
-
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { supabase } from "@/lib/supabase";
@@ -196,37 +195,27 @@ export default function ContestDetailsPage() {
   const numberEnd = contest?.numberEnd ?? 0;
   const numberDigits = contest?.numberDigits ?? 3;
 
-  const totalNumbers = contest
-    ? numberEnd - numberStart + 1
-    : 0;
+  const totalNumbers = contest ? numberEnd - numberStart + 1 : 0;
 
   const totalPages = Math.ceil(totalNumbers / NUMBERS_PER_PAGE);
 
-  const safePage = Math.min(
-    currentPage,
-    Math.max(0, totalPages - 1)
-  );
+  const safePage = Math.min(currentPage, Math.max(0, totalPages - 1));
 
   const pageStart = numberStart + safePage * NUMBERS_PER_PAGE;
 
-  const pageEnd = Math.min(
-    pageStart + NUMBERS_PER_PAGE - 1,
-    numberEnd
-  );
+  const pageEnd = Math.min(pageStart + NUMBERS_PER_PAGE - 1, numberEnd);
 
   const pageNumbers = Array.from(
     { length: Math.max(0, pageEnd - pageStart + 1) },
     (_, index) => pageStart + index
   );
 
-  const totalMinor =
-    selectedNumbers.length * (contest?.ticketPriceMinor || 0);
+  const totalMinor = selectedNumbers.length * (contest?.ticketPriceMinor || 0);
 
   const total = totalMinor / 100;
 
   const maxAffordableCount =
-    walletBalanceMinor !== null &&
-    contest?.ticketPriceMinor > 0
+    walletBalanceMinor !== null && contest?.ticketPriceMinor > 0
       ? Math.floor(walletBalanceMinor / contest.ticketPriceMinor)
       : 0;
 
@@ -310,9 +299,7 @@ export default function ContestDetailsPage() {
   // Select or remove number
   const toggleNumber = (number) => {
     if (selectedNumbers.includes(number)) {
-      updateSelection((previous) =>
-        previous.filter((item) => item !== number)
-      );
+      updateSelection((previous) => previous.filter((item) => item !== number));
       setNotice("");
       return;
     }
@@ -336,9 +323,7 @@ export default function ContestDetailsPage() {
       return;
     }
 
-    updateSelection((previous) =>
-      [...previous, number].sort((a, b) => a - b)
-    );
+    updateSelection((previous) => [...previous, number].sort((a, b) => a - b));
 
     setNotice("");
   };
@@ -350,10 +335,7 @@ export default function ContestDetailsPage() {
 
     const requestedCount = quickPickCount;
 
-    const count = Math.min(
-      requestedCount,
-      remainingAffordableSlots
-    );
+    const count = Math.min(requestedCount, remainingAffordableSlots);
 
     if (count <= 0) {
       setNotice("");
@@ -493,13 +475,9 @@ export default function ContestDetailsPage() {
       return;
     }
 
-    updateSelection((previous) =>
-      [...previous, number].sort((a, b) => a - b)
-    );
+    updateSelection((previous) => [...previous, number].sort((a, b) => a - b));
 
-    setCurrentPage(
-      Math.floor((number - numberStart) / NUMBERS_PER_PAGE)
-    );
+    setCurrentPage(Math.floor((number - numberStart) / NUMBERS_PER_PAGE));
 
     setNumberSearch("");
     setNotice(`${formatNumber(number, numberDigits)} added to your selection.`);
@@ -570,14 +548,11 @@ export default function ContestDetailsPage() {
 
       const numberIds = numberRows.map((number) => number.id);
 
-      const { data, error } = await supabase.rpc(
-        "purchase_contest_numbers",
-        {
-          p_contest_id: contest.id,
-          p_number_ids: numberIds,
-          p_idempotency_key: idempotencyKey,
-        }
-      );
+      const { data, error } = await supabase.rpc("purchase_contest_numbers", {
+        p_contest_id: contest.id,
+        p_number_ids: numberIds,
+        p_idempotency_key: idempotencyKey,
+      });
 
       if (error) {
         const message = error.message || "Purchase failed.";
@@ -599,7 +574,9 @@ export default function ContestDetailsPage() {
       const result = typeof data === "string" ? JSON.parse(data) : data;
 
       if (!result || !result.purchase_reference) {
-        throw new Error("Purchase response was incomplete. Please refresh and check your tickets before trying again.");
+        throw new Error(
+          "Purchase response was incomplete. Please refresh and check your tickets before trying again."
+        );
       }
 
       setPurchaseResult(result);
@@ -611,7 +588,9 @@ export default function ContestDetailsPage() {
       setNumbersReloadKey((key) => key + 1);
     } catch (error) {
       console.error("Ticket purchase error:", error);
-      setPurchaseError(error.message || "Something went wrong. Please try again.");
+      setPurchaseError(
+        error.message || "Something went wrong. Please try again."
+      );
     } finally {
       setPurchaseLoading(false);
     }
@@ -619,8 +598,29 @@ export default function ContestDetailsPage() {
 
   if (loading) {
     return (
-      <div className="contest-not-found">
-        <p className="muted">Loading contest...</p>
+      <div className="contest-details-page">
+        <div className="keno-hero keno-hero-skeleton">
+          <div className="keno-hero-overlay" />
+
+          <div className="keno-hero-content">
+            <div className="keno-hero-main">
+              <span className="keno-skeleton-badge skeleton-shimmer" />
+
+              <span className="keno-skeleton-title skeleton-shimmer" />
+
+              <span className="keno-skeleton-description skeleton-shimmer" />
+            </div>
+
+            <div className="keno-hero-stats">
+              {[1, 2, 3].map((item) => (
+                <div className="keno-hero-stat" key={item}>
+                  <span className="keno-skeleton-stat-label skeleton-shimmer" />
+                  <span className="keno-skeleton-stat-value skeleton-shimmer" />
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
       </div>
     );
   }
@@ -640,49 +640,83 @@ export default function ContestDetailsPage() {
 
   return (
     <div className="contest-details-page">
-      <Link to="/contests" className="back-link">
-        ← Back to contests
-      </Link>
-
-      <section className="details-banner">
+      <section className="keno-hero">
         <img
+          className="keno-hero-image"
           src={contest.imageUrl || "/images/section/our-jackpot.png"}
-          alt="AYEN jackpot"
+          alt={contest.title}
         />
 
-        <div className="details-banner-content">
-          <span className="contest-tag">{contest.title.toUpperCase()}</span>
-          <p className="eyebrow">GRAND PRIZE</p>
-          <h1>{formatETB(contest.prize)}</h1>
-          <p>{contest.title}</p>
+        <div className="keno-hero-overlay" />
+
+        <div className="keno-hero-content">
+          <div className="keno-hero-main">
+            <span className={`keno-hero-badge ${contest.status.toLowerCase()}`}>
+              {contest.status.replaceAll("_", " ")}
+            </span>
+
+            <h1>{contest.title}</h1>
+
+            {contest.description && <p>{contest.description}</p>}
+          </div>
+
+          <div className="keno-hero-stats">
+            <div className="keno-hero-stat">
+              <div className="keno-hero-stat-label">
+                <span>🏆</span>
+                <span>Grand Prize</span>
+              </div>
+              <strong className="keno-hero-prize">
+                {formatETB(contest.prize)}
+              </strong>
+            </div>
+
+            <div className="keno-hero-stat">
+              <div className="keno-hero-stat-label">
+                <span>🎟️</span>
+                <span>Ticket Price</span>
+              </div>
+              <strong>{formatETB(contest.ticketPrice)}</strong>
+            </div>
+
+            <div className="keno-hero-stat">
+              <div className="keno-hero-stat-label">
+                <span>📅</span>
+                <span>Draw Date</span>
+              </div>
+              <strong>{contest.drawDate}</strong>
+            </div>
+          </div>
         </div>
       </section>
 
-      <section className="details-info">
-        <div>
-          <span className="details-info-label">TICKET PRICE</span>
-          <strong>{formatETB(contest.ticketPrice)}</strong>
-        </div>
+      <p className="muted selection-instructions">
+        Select available numbers from {formatNumber(numberStart, numberDigits)}{" "}
+        to {formatNumber(numberEnd, numberDigits)}.
+      </p>
 
-        <div>
-          <span className="details-info-label">DRAW DATE</span>
-          <strong>{contest.drawDate}</strong>
-        </div>
+      <div className="number-search">
+        <input
+          type="text"
+          inputMode="numeric"
+          maxLength={numberDigits}
+          placeholder={`Enter number (${formatNumber(numberStart, numberDigits)}–${formatNumber(numberEnd, numberDigits)})`}
+          value={numberSearch}
+          onChange={(event) =>
+            setNumberSearch(
+              event.target.value.replace(/\D/g, "").slice(0, numberDigits)
+            )
+          }
+          onKeyDown={(event) => {
+            if (event.key === "Enter") addSearchedNumber();
+          }}
+          aria-label="Search for a number"
+        />
 
-        <div>
-          <span className="details-info-label">NUMBER RANGE</span>
-          <strong>
-            {formatNumber(numberStart, numberDigits)} – {formatNumber(numberEnd, numberDigits)}
-          </strong>
-        </div>
-
-        <div>
-          <span className="details-info-label">TOTAL NUMBERS</span>
-          <strong>{totalNumbers.toLocaleString()}</strong>
-        </div>
-      </section>
-
-      <p className="details-description">{contest.description}</p>
+        <button type="button" onClick={addSearchedNumber}>
+          Add
+        </button>
+      </div>
 
       {contest.status !== "OPEN" ? (
         <div className="selection-unavailable">
@@ -712,102 +746,14 @@ export default function ContestDetailsPage() {
 
             <br />
 
-            <div className="wallet-selection-balance">
-              <div>
-                <span>Wallet balance</span>
-                <strong>
-                  {walletLoading
-                    ? "Loading..."
-                    : walletBalanceMinor === null
-                      ? "Unavailable"
-                      : formatETB(walletBalanceMinor / 100)}
-                </strong>
-
-                {walletError && (
-                  <p className="wallet-selection-error">{walletError}</p>
-                )}
-              </div>
-
-              <button
-                type="button"
-                onClick={() => setWalletReloadKey((key) => key + 1)}
-                disabled={walletLoading}
-              >
-                {walletLoading ? "Loading..." : "Refresh"}
-              </button>
-            </div>
-
-            <p className="muted selection-instructions">
-              Select available numbers from {formatNumber(numberStart, numberDigits)} to{" "}
-              {formatNumber(numberEnd, numberDigits)}.
-            </p>
-
-            <div className="number-search">
-              <input
-                type="text"
-                inputMode="numeric"
-                maxLength={numberDigits}
-                placeholder={`Enter number (${formatNumber(numberStart, numberDigits)}–${formatNumber(numberEnd, numberDigits)})`}
-                value={numberSearch}
-                onChange={(event) =>
-                  setNumberSearch(
-                    event.target.value.replace(/\D/g, "").slice(0, numberDigits)
-                  )
-                }
-                onKeyDown={(event) => {
-                  if (event.key === "Enter") addSearchedNumber();
-                }}
-                aria-label="Search for a number"
-              />
-
-              <button type="button" onClick={addSearchedNumber}>
-                Add
-              </button>
-            </div>
-
-            <div className="quick-pick-panel">
-              <div>
-                <strong>✦ Quick Pick</strong>
-                <p>Let us choose random available numbers for you.</p>
-              </div>
-
-              <div className="quick-pick-actions">
-                <select
-                  value={quickPickCount}
-                  onChange={(event) => setQuickPickCount(Number(event.target.value))}
-                  aria-label="Number of Quick Pick numbers"
-                >
-                  {Array.from(
-                    {
-                      length: Math.min(
-                        10,
-                        Math.max(1, totalNumbers - selectedNumbers.length)
-                      ),
-                    },
-                    (_, index) => index + 1
-                  ).map((count) => (
-                    <option value={count} key={count}>
-                      {count}
-                    </option>
-                  ))}
-                </select>
-
-                <button
-                  type="button"
-                  onClick={quickPick}
-                  disabled={quickPickLoading}
-                >
-                  {quickPickLoading ? "Picking..." : "Quick Pick"}
-                </button>
-              </div>
-            </div>
-
             <div className="number-range-heading">
               <div>
-                <h3>Available numbers</h3>
-                <p>
-                  {formatNumber(pageStart, numberDigits)} – {formatNumber(pageEnd, numberDigits)}
-                </p>
+                <h3>
+                  Available numbers {formatNumber(pageStart, numberDigits)} –{" "}
+                  {formatNumber(pageEnd, numberDigits)}{" "}
+                </h3>
+                <p></p>
+                <p>{selectedNumbers.length} selected</p>
               </div>
 
               <span>
@@ -864,7 +810,9 @@ export default function ContestDetailsPage() {
                         disabled={numbersLoading || disabled}
                         aria-pressed={isSelected}
                         aria-label={`Number ${formatNumber(number, numberDigits)}: ${isSelected ? "selected" : status || "unavailable"}`}
-                        title={isSelected ? "Selected" : status || "Unavailable"}
+                        title={
+                          isSelected ? "Selected" : status || "Unavailable"
+                        }
                       >
                         {formatNumber(number, numberDigits)}
                       </button>
@@ -872,12 +820,43 @@ export default function ContestDetailsPage() {
                   })}
                 </div>
 
-                <div className="number-legend">
-                  <span><i className="available" /> Available</span>
-                  <span><i className="selected" /> Selected</span>
-                  <span><i className="reserved" /> Reserved</span>
-                  <span><i className="sold" /> Sold</span>
-                  <span><i className="unavailable" /> Unavailable</span>
+                <div className="quick-pick-panel">
+                  <div>
+                    <strong>✦ Quick Pick</strong>
+                    <p>Let us choose random available numbers for you.</p>
+                  </div>
+
+                  <div className="quick-pick-actions">
+                    <select
+                      value={quickPickCount}
+                      onChange={(event) =>
+                        setQuickPickCount(Number(event.target.value))
+                      }
+                      aria-label="Number of Quick Pick numbers"
+                    >
+                      {Array.from(
+                        {
+                          length: Math.min(
+                            10,
+                            Math.max(1, totalNumbers - selectedNumbers.length)
+                          ),
+                        },
+                        (_, index) => index + 1
+                      ).map((count) => (
+                        <option value={count} key={count}>
+                          {count}
+                        </option>
+                      ))}
+                    </select>
+
+                    <button
+                      type="button"
+                      onClick={quickPick}
+                      disabled={quickPickLoading}
+                    >
+                      {quickPickLoading ? "Picking..." : "Quick Pick"}
+                    </button>
+                  </div>
                 </div>
               </>
             )}
@@ -1009,7 +988,9 @@ export default function ContestDetailsPage() {
 
               <div>
                 <span>Amount paid</span>
-                <strong>{formatETB(Number(purchaseResult.total_minor) / 100)}</strong>
+                <strong>
+                  {formatETB(Number(purchaseResult.total_minor) / 100)}
+                </strong>
               </div>
 
               <div>
@@ -1021,9 +1002,7 @@ export default function ContestDetailsPage() {
             </div>
 
             {purchaseResult.display_numbers?.length > 0 && (
-              <p>
-                Numbers: {purchaseResult.display_numbers.join(", ")}
-              </p>
+              <p>Numbers: {purchaseResult.display_numbers.join(", ")}</p>
             )}
 
             <button
@@ -1139,7 +1118,8 @@ export default function ContestDetailsPage() {
 
                 <p>
                   You need to be logged in to select and purchase lottery
-                  tickets. Open AYEN Lottery through Telegram to access your wallet.
+                  tickets. Open AYEN Lottery through Telegram to access your
+                  wallet.
                 </p>
 
                 <button

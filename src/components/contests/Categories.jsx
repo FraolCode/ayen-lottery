@@ -100,8 +100,8 @@ export default function Categories() {
                     index % 3 === 1
                       ? "0.2s"
                       : index % 3 === 2
-                      ? "0.4s"
-                      : undefined
+                        ? "0.4s"
+                        : undefined
                   }
                 >
                   <div className="wg-game-image">

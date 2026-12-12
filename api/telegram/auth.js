@@ -1,10 +1,5 @@
-
 import { createClient } from "@supabase/supabase-js";
-import {
-  createHmac,
-  timingSafeEqual,
-  randomBytes,
-} from "node:crypto";
+import { createHmac, timingSafeEqual, randomBytes } from "node:crypto";
 
 const MAX_AUTH_AGE_SECONDS = 60 * 60;
 
@@ -80,17 +75,13 @@ function verifyTelegramInitData(initData, botToken) {
 }
 
 function createSupabaseClient(key) {
-  return createClient(
-    process.env.VITE_SUPABASE_URL,
-    key,
-    {
-      auth: {
-        persistSession: false,
-        autoRefreshToken: false,
-        detectSessionInUrl: false,
-      },
-    }
-  );
+  return createClient(process.env.VITE_SUPABASE_URL, key, {
+    auth: {
+      persistSession: false,
+      autoRefreshToken: false,
+      detectSessionInUrl: false,
+    },
+  });
 }
 
 export default async function handler(req, res) {
@@ -137,15 +128,15 @@ export default async function handler(req, res) {
     profileError = existing.error;
 
     if (profileError) {
-  console.error("AYEN PROFILE LOOKUP ERROR:", {
-    code: profileError.code,
-    message: profileError.message,
-    details: profileError.details,
-    hint: profileError.hint,
-  });
+      console.error("AYEN PROFILE LOOKUP ERROR:", {
+        code: profileError.code,
+        message: profileError.message,
+        details: profileError.details,
+        hint: profileError.hint,
+      });
 
-  throw new Error("Could not retrieve your account.");
-}
+      throw new Error("Could not retrieve your account.");
+    }
 
     let authUser;
 
@@ -204,19 +195,17 @@ export default async function handler(req, res) {
       }
     }
 
-    const profileUpdate = await admin
-      .from("profiles")
-      .upsert(
-        {
-          id: authUser.id,
-          telegram_id: telegramId,
-          telegram_username: telegramUser.username || null,
-          first_name: telegramUser.first_name || null,
-          last_name: telegramUser.last_name || null,
-          photo_url: telegramUser.photo_url || null,
-        },
-        { onConflict: "id" }
-      );
+    const profileUpdate = await admin.from("profiles").upsert(
+      {
+        id: authUser.id,
+        telegram_id: telegramId,
+        telegram_username: telegramUser.username || null,
+        first_name: telegramUser.first_name || null,
+        last_name: telegramUser.last_name || null,
+        photo_url: telegramUser.photo_url || null,
+      },
+      { onConflict: "id" }
+    );
 
     if (profileUpdate.error) {
       throw new Error("Could not update your AYEN profile.");

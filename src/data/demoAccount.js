@@ -1,4 +1,3 @@
-
 export const demoTickets = [
   {
     id: "AYN-2026-00125",

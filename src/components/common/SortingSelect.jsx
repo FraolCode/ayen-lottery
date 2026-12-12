@@ -99,8 +99,8 @@ export default function SortingSelect({
                     ? "selected"
                     : ""
                   : selectedValue == elm
-                  ? "selected"
-                  : ""
+                    ? "selected"
+                    : ""
               }  text text-1`}
             >
               {elm}

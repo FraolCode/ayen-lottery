@@ -7,7 +7,9 @@ export default function SimplePage({ title, description }) {
       <p className="eyebrow">AYEN LOTTERY</p>
       <h1>{title}</h1>
       <p className="muted">{description}</p>
-      <Link className="text-link" to="/">Back to home →</Link>
+      <Link className="text-link" to="/">
+        Back to home →
+      </Link>
     </section>
   );
 }

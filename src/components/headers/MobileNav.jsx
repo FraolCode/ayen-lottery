@@ -25,8 +25,8 @@ export default function MobileNav() {
                 ? "current-menu-item"
                 : ""
               : isMenuActive(item)
-              ? "current-menu-item"
-              : ""
+                ? "current-menu-item"
+                : ""
           } ${activeDD == index ? "active" : ""}`}
           onClick={() => {
             if (item.subMenu) {

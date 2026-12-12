@@ -1,4 +1,3 @@
-
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { supabase } from "@/lib/supabase";
@@ -7,7 +6,6 @@ const filters = [
   { label: "All", value: "all" },
   { label: "Open", value: "open" },
   { label: "Upcoming", value: "upcoming" },
-  { label: "Closed", value: "closed" },
   { label: "Completed", value: "completed" },
 ];
 
@@ -34,18 +32,57 @@ function mapStatus(status) {
     COMPLETED: "completed",
   };
 
-  return statuses[status] || "completed";
+  return statuses[status] || "closed";
 }
 
 function statusLabel(status) {
   const labels = {
     OPEN: "● Open",
     SCHEDULED: "◷ Upcoming",
-    CLOSED: "● Closed",
+    CLOSED: "● Awaiting Draw",
     COMPLETED: "✓ Completed",
   };
 
-  return labels[status] || status;
+  return labels[status] || "Unavailable";
+}
+
+function ContestSkeletonCard() {
+  return (
+    <article className="contest-card contest-card-skeleton" aria-hidden="true">
+      <div className="skeleton-image skeleton-shimmer" />
+
+      <div className="contest-card-top">
+        <div className="skeleton-tag skeleton-shimmer" />
+        <div className="skeleton-status skeleton-shimmer" />
+      </div>
+
+      <div className="skeleton-title skeleton-shimmer" />
+      <div className="skeleton-description skeleton-shimmer" />
+      <div className="skeleton-description short skeleton-shimmer" />
+
+      <div className="skeleton-prize-label skeleton-shimmer" />
+      <div className="skeleton-prize skeleton-shimmer" />
+
+      <div className="skeleton-meta-row">
+        <div className="skeleton-meta skeleton-shimmer" />
+        <div className="skeleton-meta skeleton-shimmer" />
+      </div>
+
+      <div className="skeleton-meta-row">
+        <div className="skeleton-meta skeleton-shimmer" />
+        <div className="skeleton-meta skeleton-shimmer" />
+      </div>
+
+      <div className="skeleton-progress skeleton-shimmer" />
+
+      <div className="skeleton-meta-row">
+        <div className="skeleton-meta skeleton-shimmer" />
+        <div className="skeleton-meta skeleton-shimmer" />
+      </div>
+
+      <div className="skeleton-button skeleton-shimmer" />
+    </article>
+  );
 }
 
 export default function ContestsPage() {
@@ -80,27 +117,37 @@ export default function ContestsPage() {
 
       const contestsWithCounts = await Promise.all(
         (data || []).map(async (contest) => {
-          const [soldResult, availableResult] = await Promise.all([
-            supabase
-              .from("contest_numbers")
-              .select("id", { count: "exact", head: true })
-              .eq("contest_id", contest.id)
-              .eq("status", "SOLD"),
+          // Completed and upcoming contests don't need live sales counts.
+          let sold = null;
+          let available = null;
+          let countError = null;
 
-            supabase
-              .from("contest_numbers")
-              .select("id", { count: "exact", head: true })
-              .eq("contest_id", contest.id)
-              .eq("status", "AVAILABLE"),
-          ]);
+          if (contest.status === "OPEN" || contest.status === "CLOSED") {
+            const [soldResult, availableResult] = await Promise.all([
+              supabase
+                .from("contest_numbers")
+                .select("id", { count: "exact", head: true })
+                .eq("contest_id", contest.id)
+                .eq("status", "SOLD"),
 
-          const countError = soldResult.error || availableResult.error;
+              supabase
+                .from("contest_numbers")
+                .select("id", { count: "exact", head: true })
+                .eq("contest_id", contest.id)
+                .eq("status", "AVAILABLE"),
+            ]);
 
-          if (countError) {
-            console.error(
-              `Could not load number counts for ${contest.title}:`,
-              countError.message
-            );
+            countError = soldResult.error || availableResult.error;
+
+            if (countError) {
+              console.error(
+                `Could not load number counts for ${contest.title}:`,
+                countError.message
+              );
+            } else {
+              sold = soldResult.count || 0;
+              available = availableResult.count || 0;
+            }
           }
 
           const prizeTiers = [...(contest.prize_tiers || [])].sort(
@@ -116,22 +163,24 @@ export default function ContestsPage() {
             null
           );
 
+          const total =
+            Number(contest.number_end) - Number(contest.number_start) + 1;
+
           return {
             id: contest.id,
             title: contest.title,
-            description: contest.description || "",
+            image: contest.image_url || "/images/section/our-jackpot.png",
+            description: contest.description?.trim() || "",
             tag: contest.title.toUpperCase(),
             status: mapStatus(contest.status),
             originalStatus: contest.status,
             prize: Number(grandPrize?.prize_amount_minor || 0) / 100,
             ticketPrice: Number(contest.ticket_price_minor || 0) / 100,
             drawDate: formatDate(contest.draw_at),
-            sold: countError ? null : soldResult.count || 0,
-            available: countError ? null : availableResult.count || 0,
-            total:
-              Number(contest.number_end) -
-              Number(contest.number_start) +
-              1,
+            sold,
+            available,
+            total,
+            countError: Boolean(countError),
           };
         })
       );
@@ -154,7 +203,9 @@ export default function ContestsPage() {
 
     return contests.filter((contest) => {
       const matchesFilter =
-        activeFilter === "all" || contest.status === activeFilter;
+        activeFilter === "all"
+          ? contest.status !== "completed"
+          : contest.status === activeFilter;
 
       const matchesSearch =
         contest.title.toLowerCase().includes(searchTerm) ||
@@ -201,52 +252,97 @@ export default function ContestsPage() {
             aria-pressed={activeFilter === filter.value}
           >
             {filter.label}
-            {filter.value === "all" && <span>{contests.length}</span>}
           </button>
         ))}
       </div>
 
       <div className="contests-results-heading">
         <h2>
-          {activeFilter === "all"
-            ? "All contests"
-            : `${filters.find((item) => item.value === activeFilter)?.label} contests`}
+          {loading
+            ? "Loading contests"
+            : activeFilter === "all"
+              ? `${filteredContests.length} Contests found`
+              : `${filters.find((item) => item.value === activeFilter)?.label} contests`}
         </h2>
 
         <div className="d-flex align-items-center gap-2">
-          <span>{filteredContests.length} found</span>
+          {loading ? (
+            <div className="skeleton-count skeleton-shimmer" />
+          ) : (
+            <span>{filteredContests.length} found</span>
+          )}
+
           <button
-  type="button"
-  className="contest-refresh-btn"
-  onClick={refreshContests}
-  disabled={loading}
-  aria-label="Refresh contests"
-  title="Refresh contests"
->
-  <span className={loading ? "refresh-spinning" : ""}>↻</span>
-</button>
+            type="button"
+            className="contest-refresh-btn"
+            onClick={refreshContests}
+            disabled={loading}
+            aria-label="Refresh contests"
+            title="Refresh contests"
+          >
+            <span className={loading ? "refresh-spinning" : ""}>↻</span>
+          </button>
         </div>
       </div>
 
       {loading && (
-        <p className="muted">Loading contests...</p>
+        <div className="contest-list contest-skeleton-list">
+          {Array.from({ length: 3 }).map((_, index) => (
+            <ContestSkeletonCard key={index} />
+          ))}
+        </div>
       )}
 
       {error && (
         <div className="empty-contests">
           <h3>Could not load contests</h3>
           <p>{error}</p>
-          <button
-            type="button"
-            className="text-link"
-            onClick={refreshContests}
-          >
+          <button type="button" className="text-link" onClick={refreshContests}>
             Try again
           </button>
         </div>
       )}
 
-      {!loading && !error && (
+      {loading ? (
+        <div className="contest-list">
+          {Array.from({ length: 4 }).map((_, index) => (
+            <article className="contest-card contest-card-skeleton" key={index}>
+              <div className="contest-card-image contest-skeleton-shimmer" />
+
+              <div className="contest-skeleton-top">
+                <span className="contest-skeleton-tag contest-skeleton-shimmer" />
+                <span className="contest-skeleton-status contest-skeleton-shimmer" />
+              </div>
+
+              <span className="contest-skeleton-title contest-skeleton-shimmer" />
+
+              <span className="contest-skeleton-description contest-skeleton-shimmer" />
+
+              <span className="contest-skeleton-prize-label contest-skeleton-shimmer" />
+              <span className="contest-skeleton-prize-value contest-skeleton-shimmer" />
+
+              <div className="contest-skeleton-meta">
+                <span className="contest-skeleton-shimmer" />
+                <span className="contest-skeleton-shimmer" />
+              </div>
+
+              <div className="contest-skeleton-meta">
+                <span className="contest-skeleton-shimmer" />
+                <span className="contest-skeleton-shimmer" />
+              </div>
+
+              <div className="contest-skeleton-progress contest-skeleton-shimmer" />
+
+              <div className="contest-skeleton-meta">
+                <span className="contest-skeleton-shimmer" />
+                <span className="contest-skeleton-shimmer" />
+              </div>
+
+              <div className="contest-skeleton-button contest-skeleton-shimmer" />
+            </article>
+          ))}
+        </div>
+      ) : !error ? (
         <div className="contest-list">
           {filteredContests.map((contest) => {
             const percentage =
@@ -257,11 +353,19 @@ export default function ContestsPage() {
                   )
                 : 0;
 
+            const isCompleted = contest.originalStatus === "COMPLETED";
+            const isUpcoming = contest.originalStatus === "SCHEDULED";
+            const isClosed = contest.originalStatus === "CLOSED";
+            const isOpen = contest.originalStatus === "OPEN";
+
             return (
               <article className="contest-card" key={contest.id}>
+                <div className="contest-card-image">
+                  <img src={contest.image} alt={contest.title} loading="lazy" />
+                </div>
+
                 <div className="contest-card-top">
                   <span className="contest-tag">{contest.tag}</span>
-
                   <span className={`status-pill ${contest.status}`}>
                     {statusLabel(contest.originalStatus)}
                   </span>
@@ -274,25 +378,39 @@ export default function ContestsPage() {
                 )}
 
                 <p className="prize-label">GRAND PRIZE</p>
-                <p className="prize-value">
-                  {formatETB(contest.prize)}
-                </p>
+                <p className="prize-value">{formatETB(contest.prize)}</p>
 
                 <div className="contest-meta">
                   <span>{formatETB(contest.ticketPrice)} / number</span>
-                  <span>{contest.drawDate}</span>
+                  <span className="contest-date">{contest.drawDate}</span>
                 </div>
 
-                {contest.originalStatus !== "SCHEDULED" && (
+                {!isCompleted && !isUpcoming && (
                   <>
                     <div className="contest-meta sales-meta">
-                      <span>Numbers sold</span>
                       <span>
-                        {contest.sold === null
+                        {isClosed ? "Final numbers sold" : "Numbers sold"}
+                      </span>
+                      <span>
+                        {contest.countError
                           ? "Unavailable"
-                          : `${contest.sold.toLocaleString()} / ${contest.total.toLocaleString()}`}
+                          : `${(contest.sold || 0).toLocaleString()} / ${contest.total.toLocaleString()}`}
                       </span>
                     </div>
+
+                    {!contest.countError && (
+                      <>
+                        {isOpen && contest.sold === 0 && (
+                          <p className="contest-sales-note">
+                            No numbers sold yet.
+                          </p>
+                        )}
+
+                        <div className="progress-track">
+                          <span style={{ width: `${percentage}%` }} />
+                        </div>
+                      </>
+                    )}
 
                     {contest.available !== null && (
                       <div className="contest-meta">
@@ -300,14 +418,14 @@ export default function ContestsPage() {
                         <span>{contest.available.toLocaleString()}</span>
                       </div>
                     )}
-
-                    <div className="progress-track">
-                      <span style={{ width: `${percentage}%` }} />
-                    </div>
                   </>
                 )}
 
-                {contest.status === "open" ? (
+                {isCompleted ? (
+                  <Link to="/results" className="primary-button">
+                    View Winning Numbers <span>→</span>
+                  </Link>
+                ) : isOpen ? (
                   <Link
                     to={`/contest/${contest.id}`}
                     className="primary-button"
@@ -320,18 +438,18 @@ export default function ContestsPage() {
                     className="primary-button disabled-contest-button"
                     disabled
                   >
-                    {contest.originalStatus === "SCHEDULED"
+                    {isUpcoming
                       ? "Coming soon"
-                      : contest.originalStatus === "CLOSED"
-                      ? "Sales closed"
-                      : "Contest ended"}
+                      : isClosed
+                        ? "Awaiting draw"
+                        : "Unavailable"}
                   </button>
                 )}
               </article>
             );
           })}
         </div>
-      )}
+      ) : null}
 
       {!loading && !error && filteredContests.length === 0 && (
         <div className="empty-contests">
@@ -350,11 +468,6 @@ export default function ContestsPage() {
           </button>
         </div>
       )}
-
-      <p className="demo-notice">
-        Live contest information. Ticket reservations and purchases are not
-        enabled yet.
-      </p>
     </div>
   );
 }

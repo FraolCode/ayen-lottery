@@ -1,4 +1,3 @@
-
 import { useCallback, useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
 
@@ -113,9 +112,7 @@ export default function NotificationsPage() {
     };
   }, [userId, loadNotifications]);
 
-  const unreadCount = notifications.filter(
-    (item) => !item.read_at
-  ).length;
+  const unreadCount = notifications.filter((item) => !item.read_at).length;
 
   async function markAsRead(notificationId) {
     if (!userId) return;
@@ -136,9 +133,7 @@ export default function NotificationsPage() {
 
     setNotifications((current) =>
       current.map((item) =>
-        item.id === notificationId
-          ? { ...item, read_at: readAt }
-          : item
+        item.id === notificationId ? { ...item, read_at: readAt } : item
       )
     );
   }
@@ -176,9 +171,7 @@ export default function NotificationsPage() {
         <div>
           <span className="mini-section-eyebrow">STAY UPDATED</span>
           <h1>Notifications</h1>
-          <p>
-            Your latest AYEN Lottery updates.
-          </p>
+          <p>Your latest AYEN Lottery updates.</p>
         </div>
 
         {unreadCount > 0 && (
@@ -193,16 +186,10 @@ export default function NotificationsPage() {
         )}
       </div>
 
-      {error && (
-        <div className="notifications-error">
-          {error}
-        </div>
-      )}
+      {error && <div className="notifications-error">{error}</div>}
 
       {loading ? (
-        <div className="notifications-loading">
-          Loading notifications...
-        </div>
+        <div className="notifications-loading">Loading notifications...</div>
       ) : notifications.length === 0 ? (
         <div className="notifications-empty">
           <div className="notifications-empty-icon">🔔</div>

@@ -93,8 +93,8 @@ export default function PriceRangeSelect({
                     ? "selected"
                     : ""
                   : selectedValue == elm
-                  ? "selected"
-                  : ""
+                    ? "selected"
+                    : ""
               }  text text-1`}
             >
               {elm}
