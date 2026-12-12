@@ -733,18 +733,6 @@ export default function ContestDetailsPage() {
       ) : (
         <>
           <section className="number-selection-section">
-            <div className="selection-heading">
-              <div>
-                <p className="eyebrow">YOUR CHANCE TO WIN</p>
-                <h2>Choose your numbers</h2>
-              </div>
-
-              <span className="selected-counter">
-                {selectedNumbers.length} selected
-              </span>
-            </div>
-
-            <br />
 
             <div className="number-range-heading">
               <div>
